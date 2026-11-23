@@ -26,15 +26,14 @@ export const ADMIN_EMAIL_PARTS = [
   'goyedagosmess', 'ifiok82', 'godswilloyoho', 'goye@gasv.store', 'goyedagos@'
 ];
 
-export function isAdminClick(name?: string, email?: string): boolean {
+export function isOwnerClick(name?: string, email?: string): boolean {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
 
-  // Real admin session verification
-  const hasAdminAuth = 
-    localStorage.getItem('isAdmin') === 'true' && 
+  const hasOwnerAuth =
+    localStorage.getItem('goye_owner_session') === 'true' &&
     Boolean(localStorage.getItem('pi_username_trusted') || localStorage.getItem('admin_token'));
 
-  if (hasAdminAuth) return true;
+  if (hasOwnerAuth) return true;
 
   const n = (name || '').toLowerCase();
   const e = (
@@ -44,10 +43,10 @@ export function isAdminClick(name?: string, email?: string): boolean {
     ''
   ).toLowerCase();
 
-  const hasAdminEmail = ADMIN_EMAIL_PARTS.some(a => e.includes(a));
-  const hasAdminName = ADMIN_NAMES.some(a => n.includes(a));
+  const hasOwnerEmail = ADMIN_EMAIL_PARTS.some(a => e.includes(a));
+  const hasOwnerName = ADMIN_NAMES.some(a => n.includes(a));
 
-  return hasAdminEmail || (hasAdminName && hasAdminAuth);
+  return hasOwnerEmail || (hasOwnerName && hasOwnerAuth);
 }
 
 // Initial seed records - Real verified orders only (empty by default until real transactions occur)
@@ -97,7 +96,7 @@ export async function getCountryFlag(): Promise<string> {
 export async function saveUserClick(nameInput?: string, emailInput?: string): Promise<void> {
   if (typeof window === 'undefined') return;
 
-  if (localStorage.getItem('isAdmin') === 'true') {
+  if (localStorage.getItem('goye_owner_session') === 'true') {
     return;
   }
 
@@ -123,11 +122,10 @@ export async function saveUserClick(nameInput?: string, emailInput?: string): Pr
     return; // Do not save leak
   }
 
-  // IF EXCLUDE ON AND ADMIN - DO NOT SAVE
-  if (excludeOn && isAdminClick(name, email)) {
-    console.log('ADMIN CLICK EXCLUDED - Not saved - ', name, email);
+  if (excludeOn && isOwnerClick(name, email)) {
+    console.log('OWNER CLICK EXCLUDED - Not saved - ', name, email);
     let excl = safeParse('excluded_admin_clicks', []);
-    excl.unshift({ name, email, date: new Date().toLocaleString(), reason: 'Excluded - Admin Device' });
+    excl.unshift({ name, email, date: new Date().toLocaleString(), reason: 'Excluded - Owner Device' });
     localStorage.setItem('excluded_admin_clicks', JSON.stringify(excl.slice(0, 20)));
     return; // STOP HERE - Do not save to Registered Customers
   }
@@ -155,8 +153,8 @@ export async function saveUserClick(nameInput?: string, emailInput?: string): Pr
 
   let users = safeParse('registered_customers', []);
 
-  // Prevent duplicate admin or duplicate entry
-  if (!users.some((u: any) => (u.name || u.customer || '').toLowerCase() === name.toLowerCase() && isAdminClick(name, email))) {
+  // Prevent duplicate owner or duplicate entry
+  if (!users.some((u: any) => (u.name || u.customer || '').toLowerCase() === name.toLowerCase() && isOwnerClick(name, email))) {
     users.unshift(record);
     localStorage.setItem('registered_customers', JSON.stringify(users.slice(0, 100)));
   }
@@ -164,14 +162,14 @@ export async function saveUserClick(nameInput?: string, emailInput?: string): Pr
   let clicks = safeGetNumber('total_clicks', 0) + 1;
   localStorage.setItem('total_clicks', clicks.toString());
 
-  // Log non-admin customer click to server database using non-blocking sendBeacon & keepalive
+  // Log non-owner customer click to server database using non-blocking sendBeacon & keepalive
   const clickPayload = JSON.stringify({
     sessionId: getAnonymousSessionId(),
     page: nameInput || 'Home',
     target: emailInput || 'User Click',
     customerName: name,
     customerEmail: email,
-    isAdmin: false
+    isOwner: false
   });
 
   if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
@@ -201,21 +199,19 @@ export async function saveUserClick(nameInput?: string, emailInput?: string): Pr
 export async function saveGlobalClick(type: string = 'page_view', product: string = 'Sirwise AI Web3 Academy', amount: string = '', ref: string = ''): Promise<void> {
   if (typeof window === 'undefined') return;
 
-  if (localStorage.getItem('isAdmin') === 'true') {
+  if (localStorage.getItem('goye_owner_session') === 'true') {
     return;
   }
 
   let name = localStorage.getItem('user_name') || 'Guest';
   let email = ((document.getElementById('customerEmail') as HTMLInputElement)?.value || localStorage.getItem('user_email') || localStorage.getItem('admin_email') || '').trim().toLowerCase();
   
-  // Check both excludeAdminClicks and exclude_my_clicks keys
   const excludeAdminSetting = localStorage.getItem('excludeAdminClicks') === 'true';
   const excludeMyClicksSetting = localStorage.getItem('exclude_my_clicks') !== 'false';
   const isExcludeActive = excludeAdminSetting || excludeMyClicksSetting;
-  const isUserAdmin = isAdminClick(name, email) || localStorage.getItem('isAdmin') === 'true' || localStorage.getItem('is_owner') === 'true';
+  const isUserOwner = isOwnerClick(name, email) || localStorage.getItem('goye_owner_session') === 'true' || localStorage.getItem('is_owner') === 'true';
 
-  // IF EXCLUDE ON AND IS ADMIN - EARLY RETURN - DO NOT INCREMENT CLICKS OR LOG TRAFFIC
-  if (isExcludeActive && isUserAdmin) {
+  if (isExcludeActive && isUserOwner) {
     console.log('Admin click EXCLUDED - Early Return -', name, email);
     let excludedLog = safeParse('excluded_admin_clicks', []);
     const isMobile = /Mobi|Android/i.test(navigator.userAgent);
@@ -287,7 +283,7 @@ export async function saveGlobalClick(type: string = 'page_view', product: strin
     target: product || 'CTA Click',
     customerName: name || 'Guest Customer',
     customerEmail: email || '',
-    isAdmin: false
+    isOwner: false
   });
 
   if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
@@ -336,7 +332,7 @@ if (typeof window !== 'undefined') {
   (window as any).saveUserClick = saveUserClick;
   (window as any).getCountryFlag = getCountryFlag;
   (window as any).trackGlobalClick = saveUserClick;
-  (window as any).isAdminClick = isAdminClick;
+  (window as any).isOwnerClick = isOwnerClick;
 
   // Auto track page load
   window.addEventListener('load', () => {
@@ -359,7 +355,7 @@ if (typeof window !== 'undefined') {
           target: `${text} (${href})`,
           customerName: localStorage.getItem('user_name') || 'Guest Customer',
           customerEmail: localStorage.getItem('user_email') || '',
-          isAdmin: isAdminClick(localStorage.getItem('user_name') || '', localStorage.getItem('user_email') || '')
+          isOwner: isOwnerClick(localStorage.getItem('user_name') || '', localStorage.getItem('user_email') || '')
         });
 
         if (typeof navigator !== 'undefined' && navigator.sendBeacon) {

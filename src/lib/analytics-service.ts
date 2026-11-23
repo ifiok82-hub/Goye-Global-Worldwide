@@ -40,7 +40,7 @@ export interface AnalyticsEventPayload {
   city?: string;
   consentState?: 'granted' | 'denied' | 'partial' | string;
   metadata?: Record<string, any>;
-  isAdmin?: boolean;
+  isOwner?: boolean;
 }
 
 export interface CustomerProfileData {
@@ -73,15 +73,15 @@ let eventsFailedCount = 0;
 // Deduplication map: key = eventSignature, value = timestamp
 const recentEventSignatures = new Map<string, number>();
 
-export async function recordCustomerEvent(payload: AnalyticsEventPayload, isAdminRequest: boolean = false) {
+export async function recordCustomerEvent(payload: AnalyticsEventPayload, isOwnerRequest: boolean = false) {
   eventsReceivedCount++;
   const nowIso = new Date().toISOString();
   lastReceivedEventTime = nowIso;
 
-  // Filter out admin users from customer analytics
-  const isExplicitAdmin = Boolean(
-    isAdminRequest ||
-    payload.isAdmin === true ||
+  // Filter out owner users from customer analytics
+  const isExplicitOwner = Boolean(
+    isOwnerRequest ||
+    payload.isOwner === true ||
     (payload.customerEmail && (
       payload.customerEmail.toLowerCase().includes('goyedagos') ||
       payload.customerEmail.toLowerCase().includes('ifiok82') ||
@@ -90,11 +90,11 @@ export async function recordCustomerEvent(payload: AnalyticsEventPayload, isAdmi
     ))
   );
 
-  if (isExplicitAdmin) {
+  if (isExplicitOwner) {
     return {
       success: true,
       excluded: true,
-      message: 'Admin activity excluded from customer intelligence database'
+      message: 'Owner activity excluded from customer intelligence database'
     };
   }
 
@@ -144,7 +144,7 @@ export async function recordCustomerEvent(payload: AnalyticsEventPayload, isAdmi
     city: payload.city || '',
     consentState: payload.consentState || 'granted',
     metadata: payload.metadata || {},
-    isAdmin: false
+    isOwner: false
   };
 
   const db = getFirestoreDb();

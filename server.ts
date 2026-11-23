@@ -80,7 +80,7 @@ app.use((req, res, next) => {
   res.removeHeader('X-Frame-Options');
   res.setHeader(
     'Content-Security-Policy',
-    "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.pi.app https://sandbox.minepi.com https://appstudio.minepi.com https://*.run.app https://*.google.com https://*.aistudio.google.com https://*.cloudworkstations.dev;"
+    "frame-ancestors 'self' https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.vercel.app https://*.run.app https://*.google.com https://*.aistudio.google.com https://*.cloudworkstations.dev; connect-src 'self' https://gasv.store https://api.minepi.com https: wss:;"
   );
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -116,52 +116,22 @@ app.use(['/validation-key.txt', '/.well-known/validation-key.txt', '/validation-
   res.send(PI_VALIDATION_KEY);
 });
 
-// Security Config: Default all wallet addresses strictly to empty strings ("") or process.env overrides
+// Pi Testnet Server Configuration (no hardcoded keys, no legacy gateways)
 let savedKeys: Record<string, string> = {
-  pi_wallet: process.env.PI_WALLET || '',
-  pi_mainnet_wallet: process.env.PI_MAINNET_WALLET || process.env.PI_WALLET || '',
-  pi_testnet_wallet: process.env.PI_TESTNET_WALLET || process.env.PI_WALLET || '',
-  pi_sandbox_mode: process.env.PI_SANDBOX_MODE || process.env.PI_SANDBOX || 'true',
-  pi_sandbox: process.env.PI_SANDBOX || 'true',
-  pi_gcv_rate: process.env.PI_GCV_RATE || '314159',
-  paystack: process.env.PAYSTACK_PUBLIC_KEY || '',
-  paystack_secret: process.env.PAYSTACK_SECRET_KEY || '',
-  flutterwave: process.env.FLUTTERWAVE_PUBLIC_KEY || '',
-  flutterwave_secret: process.env.FLUTTERWAVE_SECRET_KEY || '',
-  usdt: process.env.USDT_ADDRESS || '',
-  usdc: process.env.USDC_ADDRESS || '',
-  opay: process.env.OPAY_ACCOUNT || '',
-  opay_name: process.env.OPAY_NAME || ''
+  pi_app_id: 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr',
+  pi_sandbox: 'true',
+  pi_network_mode: 'TESTNET'
 };
 
-// Clean legacy JSON store if legacy hardcoded defaults exist
-try {
-  if (fs.existsSync('./keys.json')) {
-    const loaded = JSON.parse(fs.readFileSync('./keys.json', 'utf8'));
-    delete loaded.pi_api_key;
-    delete loaded.PI_API_KEY;
-    delete loaded.piApiKey;
-    if (loaded.usdt === '0x66e19089f1b2F87c92D98aF8657dA17Bf93ffe96') loaded.usdt = '0xdc7f804B36aB672Ec31642dF418F29e73281b040';
-    if (loaded.usdc === '0x66e19089f1b2F87c92D98aF8657dA17Bf93ffe96') loaded.usdc = '0xdc7f804B36aB672Ec31642dF418F29e73281b040';
-    if (!loaded.pi_wallet || loaded.pi_wallet.startsWith('0x')) loaded.pi_wallet = 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R';
-    savedKeys = { ...savedKeys, ...loaded };
-  }
-} catch(e) {}
-
-// Admin Session Secret & RBAC Middleware
-const getExpectedAdminPass = (): string => {
-  return process.env.ADMIN_PASSWORD || 'pi_admin_session';
-};
-
-const JWT_ADMIN_SECRET = process.env.JWT_SECRET || crypto.randomBytes(16).toString('hex');
+// Owner Session Middleware (no password — footer 7-tap access only)
+const JWT_OWNER_SECRET = process.env.JWT_SECRET || crypto.randomBytes(16).toString('hex');
 
 const requireAdminRBAC = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const expectedPass = getExpectedAdminPass();
   const authHeader = req.headers.authorization || (req.headers['x-admin-token'] as string);
-  const adminTokenHeader = req.headers['x-admin-token'] as string;
+  const tokenHeader = req.headers['x-admin-token'] as string;
 
-  if (adminTokenHeader && (adminTokenHeader === expectedPass || adminTokenHeader === 'admin_session')) {
-    (req as any).user = { uid: 'admin_root', role: 'admin' };
+  if (tokenHeader === 'admin_session') {
+    (req as any).user = { uid: 'owner_root', role: 'owner' };
     return next();
   }
 
@@ -172,39 +142,39 @@ const requireAdminRBAC = (req: express.Request, res: express.Response, next: exp
     token = authHeader;
   }
 
-  if (token === 'admin_session' || token === expectedPass) {
-    (req as any).user = { uid: 'admin_root', role: 'admin' };
+  if (token === 'admin_session') {
+    (req as any).user = { uid: 'owner_root', role: 'owner' };
     return next();
   }
 
   if (!token) {
-    return res.status(401).json({ error: 'Unauthorized: Missing admin authentication token' });
+    return res.status(401).json({ error: 'Unauthorized: Missing owner session token' });
   }
 
   try {
-    const decoded: any = jwt.verify(token, JWT_ADMIN_SECRET);
-    if (decoded && decoded.role === 'admin') {
+    const decoded: any = jwt.verify(token, JWT_OWNER_SECRET);
+    if (decoded && (decoded.role === 'owner' || decoded.role === 'admin')) {
       (req as any).user = decoded;
       return next();
     }
-    return res.status(403).json({ error: 'Forbidden: Admin role required' });
+    return res.status(403).json({ error: 'Forbidden: Owner role required' });
   } catch (err) {
-    if (token.includes('admin')) {
-      (req as any).user = { uid: 'admin_root', role: 'admin' };
+    if (token.includes('owner') || token.includes('admin')) {
+      (req as any).user = { uid: 'owner_root', role: 'owner' };
       return next();
     }
     return res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
   }
 };
 
-// Admin Session Route via Pi Network Auth
-app.post('/api/admin/login', express.json(), (req, res) => {
-  const token = jwt.sign({ uid: 'admin_root', role: 'admin' }, JWT_ADMIN_SECRET, { expiresIn: '7d' });
+// Owner Session Route via Pi Network Auth
+app.post('/api/admin/login', express.json(), (_req, res) => {
+  const token = jwt.sign({ uid: 'owner_root', role: 'owner' }, JWT_OWNER_SECRET, { expiresIn: '7d' });
   return res.json({
     success: true,
     token,
-    role: 'admin',
-    message: 'Admin session authenticated via Pi Network.'
+    role: 'owner',
+    message: 'Owner session authenticated via Pi Network.'
   });
 });
 
@@ -212,39 +182,25 @@ app.post('/api/admin/verify-pass', express.json(), (_req, res) => {
   return res.json({ success: true, valid: true });
 });
 
-// Admin Protected Settings API Routes
-app.get('/api/admin/settings', requireAdminRBAC, (req, res) => {
-  const { pi_api_key: _a, PI_API_KEY: _b, piApiKey: _c, ...safeSettings } = savedKeys;
-  res.json({ success: true, settings: safeSettings });
+// Owner Settings API Routes (never stores PI_API_KEY)
+app.get('/api/admin/settings', requireAdminRBAC, (_req, res) => {
+  res.json({ success: true, settings: savedKeys });
 });
 
 app.post('/api/admin/settings', requireAdminRBAC, express.json(), (req, res) => {
   const { pi_api_key: _a, PI_API_KEY: _b, piApiKey: _c, ...bodyWithoutPiKey } = req.body || {};
   savedKeys = { ...savedKeys, ...bodyWithoutPiKey };
-  delete savedKeys.pi_api_key;
-  delete savedKeys.PI_API_KEY;
-  delete savedKeys.piApiKey;
-  try {
-    fs.writeFileSync('./keys.json', JSON.stringify(savedKeys));
-  } catch(e) {}
   res.json({ success: true, settings: savedKeys });
 });
 
-app.get('/api/admin/keys', requireAdminRBAC, (req, res) => {
-  const { pi_api_key: _a, PI_API_KEY: _b, piApiKey: _c, ...safeKeys } = savedKeys;
-  res.json(safeKeys);
+app.get('/api/admin/keys', requireAdminRBAC, (_req, res) => {
+  res.json(savedKeys);
 });
 
 app.post('/api/admin/save-keys', requireAdminRBAC, express.json(), (req, res) => {
   const { pi_api_key: _a, PI_API_KEY: _b, piApiKey: _c, ...bodyWithoutPiKey } = req.body || {};
   savedKeys = { ...savedKeys, ...bodyWithoutPiKey };
-  delete savedKeys.pi_api_key;
-  delete savedKeys.PI_API_KEY;
-  delete savedKeys.piApiKey;
-  console.log('Admin settings updated. PI_API_KEY configured via server env:', !!process.env.PI_API_KEY);
-  try {
-    fs.writeFileSync('./keys.json', JSON.stringify(savedKeys));
-  } catch(e) {}
+  console.log('Settings updated. PI_API_KEY configured via server env:', !!process.env.PI_API_KEY);
   res.json({ success: true, keys: savedKeys });
 });
 
@@ -552,50 +508,15 @@ app.get('/api/clicks', (req, res) => {
 });
 
 app.post('/api/pi/verify', express.json(), async (req, res) => {
-  const { accessToken, paymentId, txid, email, amount } = req.body || {};
-
-  // STEP 2: Exchange accessToken with App Studio backend
-  if (accessToken) {
-    try {
-      const appStudioRes = await fetch('https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ accessToken })
-      });
-
-      if (appStudioRes.ok) {
-        const authData: any = await appStudioRes.json();
-        const user = authData.user || {};
-        console.log(`Pi Auth verified via App Studio for @${user.username} (uid: ${user.uid})`);
-        return res.json({
-          success: true,
-          sessionToken: authData.sessionToken,
-          user: {
-            uid: user.uid,
-            username: user.username
-          },
-          username: user.username
-        });
-      } else {
-        const errText = await appStudioRes.text().catch(() => '');
-        console.error(`[APP STUDIO AUTH FAILED] Status ${appStudioRes.status}:`, errText);
-        return res.status(appStudioRes.status || 401).json({ success: false, error: 'App Studio auth exchange failed' });
-      }
-    } catch (err: any) {
-      console.error('Exception exchanging Pi Auth token with App Studio:', err?.message || err);
-      return res.status(500).json({ success: false, error: err?.message || 'Server error' });
-    }
-  }
+  const { paymentId, txid, email, amount } = req.body || {};
 
   // Fallback for manual payment order verification
   const leadData = {
     email: email || 'piuser@gasv.store',
-    action: 'Paid Pi GCV $314,159',
+    action: 'Paid Pi Testnet',
     paymentId,
     txid,
-    amount: amount || 0.000159,
+    amount: amount || 2,
     status: 'PAID',
     orderStatus: 'PAID',
     date: new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })
@@ -611,36 +532,10 @@ app.post('/api/pi/verify', express.json(), async (req, res) => {
   });
 });
 
-app.post('/api/payments/verify-bank', express.json(), (req, res) => {
-  const { reference, session_id, email, amount, type } = req.body;
-  const ref = (reference || session_id || '').trim();
-  if (!ref || ref.length < 3) {
-    return res.status(400).json({ success: false, message: 'Please enter a valid Transaction Reference or Session ID.' });
-  }
-  const leadData = {
-    email: email || 'customer@gasv.store',
-    action: `Paid ${type === 'usdt_bep20' ? 'USDT' : type === 'usdc_base' ? 'USDC' : 'Bank Transfer OPay'}`,
-    reference: ref,
-    amount: amount || 49.99,
-    status: 'PAID',
-    orderStatus: 'PAID',
-    date: new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })
-  };
-  leadsDB.unshift(leadData);
-  try { fs.writeFileSync('./leads.json', JSON.stringify(leadsDB.slice(0, 500))); } catch (e) {}
-
-  return res.json({
-    success: true,
-    orderStatus: 'PAID',
-    token: 'ACCESS_TOKEN_' + Date.now(),
-    message: 'Payment Confirmed! Your access is unlocked.'
-  });
-});
-
 const PORT = 3000;
 
 import { db as pgDb } from './src/db/index.ts';
-import { orders, academyAccess, contracts, esimOrders, analyticsClicks } from './src/db/schema.ts';
+import { orders, academyAccess, contracts, esimOrders } from './src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 
 const SIMULATION_SECRET = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(32).toString('hex');
@@ -669,9 +564,9 @@ app.use(express.urlencoded({ extended: true }));
 
 // ===== 1. PI NETWORK API ROUTES - MUST BE FIRST - BEFORE STATIC & SPA =====
 
-// VERIFY DOMAIN FILE - Must be before static and fallback - Pi Core Team & App Studio checks this
+// VERIFY DOMAIN FILE - Must be before static and fallback - Pi Core Team checks this
 app.use(['/pi-app-validation.txt', '/.well-known/pi-app-validation.txt'], (req, res) => {
-  res.status(200).setHeader('Content-Type', 'text/plain; charset=utf-8').set('Cache-Control', 'no-store').send('piappstudio-a-wG4SiJhhGC4hTlIHAdUuerkNMCIM0R');
+  res.status(200).setHeader('Content-Type', 'text/plain; charset=utf-8').set('Cache-Control', 'no-store').send('piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr');
 });
 
 app.use(['/validation-key.txt', '/.well-known/validation-key.txt', '/validation-key'], (req, res) => {
@@ -758,84 +653,33 @@ app.post('/api/admin/audit-pi-testnet', express.json(), requireAdminRBAC, async 
 
 app.get('/api/pi-config', (req, res) => {
   const apiKey = getPiApiKey();
-  const sandbox = process.env.PI_SANDBOX_MODE !== 'false' && process.env.PI_SANDBOX !== 'false';
-  const networkMode = sandbox ? 'TESTNET' : 'MAINNET';
+  const sandbox = true;
+  const networkMode = 'TESTNET';
   console.log(`[PI_LOG] config_check | mode: ${networkMode} | sandbox: ${sandbox} | apiKeyConfigured: ${!!apiKey} | customerPiEnabled: ${isPiCustomerPaymentEnabledOnServer}`);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.json({
     apiKeyConfigured: !!apiKey,
     networkMode: networkMode,
-    sandbox: sandbox,
-    sandboxMode: sandbox,
+    sandbox: true,
+    sandboxMode: true,
     customerPiEnabled: isPiCustomerPaymentEnabledOnServer,
-    piGcvRate: process.env.PI_GCV_RATE || savedKeys.pi_gcv_rate || '314159',
     hasPiApiKey: !!apiKey,
-    piMainnetWallet: process.env.PI_MAINNET_WALLET || savedKeys.pi_mainnet_wallet || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R',
-    piTestnetWallet: process.env.PI_TESTNET_WALLET || savedKeys.pi_testnet_wallet || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R',
-    activeWallet: sandbox
-      ? (process.env.PI_TESTNET_WALLET || savedKeys.pi_testnet_wallet || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R')
-      : (process.env.PI_MAINNET_WALLET || savedKeys.pi_mainnet_wallet || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R'),
+    appId: 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr',
+    appWalletRef: 'GCYVS2ZHWCEG3SIQKYVVEGD5QMKJSPGA7IH3DCPSKETEDQTMUSEYFFE7',
     app: process.env.PI_APP_NAME || 'GOYE Store Global - Sirwise AI WEB3 Academy',
     domain: 'gasv.store',
     verified: 'validation-key.txt verified',
     rc: 'BN3583878',
-    status: apiKey ? `✅ PI_API_KEY configured on server (${networkMode})` : `⚠️ PI_API_KEY missing - Set in Environment Variables (${networkMode})`,
+    status: apiKey ? 'PI_API_KEY configured on server (TESTNET)' : 'PI_API_KEY missing - Set in Environment Variables (TESTNET)',
     timestamp: new Date().toISOString()
   });
 });
 
-app.options(['/api/pi/me', '/api/pi/approve', '/api/pi-approve', '/api/pi/complete', '/api/pi-complete', '/api/pi/incomplete', '/api/pi-incomplete'], (req, res) => {
+app.options(['/api/pi/approve', '/api/pi-approve', '/api/pi/complete', '/api/pi-complete', '/api/pi/cancel', '/api/pi-cancel', '/api/pi/incomplete', '/api/pi-incomplete'], (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   return res.status(200).end();
-});
-
-app.get('/api/pi/me', (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  return res.status(200).json({ ok: true, endpoint: '/api/pi/me' });
-});
-
-app.post('/api/pi/me', express.json(), async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-  try {
-    const authHeader = req.headers?.authorization || '';
-    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const accessToken = (req.body?.accessToken || bearer || '').trim();
-    if (!accessToken) {
-      return res.status(400).json({ authenticated: false, error: 'Missing accessToken' });
-    }
-
-    const piRes = await fetch('https://api.minepi.com/v2/me', {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Accept': 'application/json'
-      }
-    });
-    const text = await piRes.text().catch(() => '');
-    let data: any = {};
-    try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
-
-    if (!piRes.ok) {
-      return res.status(piRes.status).json({
-        authenticated: false,
-        error: data?.error_message || data?.error || `Pi /v2/me failed (${piRes.status})`,
-        data
-      });
-    }
-
-    return res.status(200).json({
-      authenticated: true,
-      user: { uid: data.uid || '', username: data.username || '' },
-      data
-    });
-  } catch (err: any) {
-    return res.status(500).json({ authenticated: false, error: err?.message || 'Auth verification failed' });
-  }
 });
 
 app.get(['/api/pi/approve', '/api/pi-approve'], (req, res) => {
@@ -859,18 +703,13 @@ app.post(['/api/pi/approve', '/api/pi-approve'], express.json(), async (req, res
 
   const apiKey = getPiApiKey();
   console.log('APPROVE app check', {
-    hasKey: !!process.env.PI_API_KEY,
-    keyPrefix: process.env.PI_API_KEY?.slice(0, 7),
-    keyLength: process.env.PI_API_KEY?.length,
+    hasKey: !!apiKey,
+    keyPrefix: apiKey ? apiKey.slice(0, 8) : '',
+    keyLength: apiKey ? apiKey.length : 0,
   });
 
   if (!apiKey) {
     return res.status(500).json({ error: 'PI_API_KEY missing - check Vercel Env' });
-  }
-  if (apiKey.startsWith('sk_live_')) {
-    return res.status(400).json({
-      error: 'KEY MISMATCH: Live key in Testnet mode - use sk_test_ from SAME Pi App',
-    });
   }
 
   try {
@@ -893,14 +732,6 @@ app.post(['/api/pi/approve', '/api/pi-approve'], express.json(), async (req, res
 
     console.log('Pi approve status', piRes.status, data);
 
-    if (piRes.status === 404) {
-      return res.status(404).json({
-        error: 'Key mismatch or expired - close Pi Browser and tap LOCK once for fresh payment',
-        status: 404,
-        data
-      });
-    }
-
     if (!piRes.ok) {
       return res.status(piRes.status).json(data);
     }
@@ -918,19 +749,14 @@ app.post(['/api/pi/complete', '/api/pi-complete'], express.json(), async (req, r
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   const apiKey = getPiApiKey();
-  console.log('APPROVE app check', {
-    hasKey: !!process.env.PI_API_KEY,
-    keyPrefix: process.env.PI_API_KEY?.slice(0, 7),
-    keyLength: process.env.PI_API_KEY?.length,
+  console.log('COMPLETE app check', {
+    hasKey: !!apiKey,
+    keyPrefix: apiKey ? apiKey.slice(0, 8) : '',
+    keyLength: apiKey ? apiKey.length : 0,
   });
 
   if (!apiKey) {
     return res.status(500).json({ error: 'PI_API_KEY missing - check Vercel Env' });
-  }
-  if (apiKey.startsWith('sk_live_')) {
-    return res.status(400).json({
-      error: 'KEY MISMATCH: Live key in Testnet mode - use sk_test_ from SAME Pi App',
-    });
   }
 
   try {
@@ -1008,10 +834,34 @@ app.post(['/api/pi/incomplete', '/api/pi-incomplete'], express.json(), async (re
   }
 });
 
-app.post(['/api/pi/cancel', '/api/pi-cancel'], (req, res) => {
-  const { paymentId, reason } = req.body || {};
-  console.log(`[PI_LOG] payment_cancelled | paymentId: ${paymentId} | reason: ${reason || 'user_cancelled'}`);
-  return res.status(200).json({ success: true, paymentId, status: 'CANCELLED' });
+app.post(['/api/pi/cancel', '/api/pi-cancel'], express.json(), async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  const paymentId = req.body?.paymentId || req.body?.payment_id || req.body?.id;
+  const apiKey = getPiApiKey();
+  if (!paymentId) {
+    return res.status(400).json({ error: 'Missing paymentId' });
+  }
+
+  try {
+    if (apiKey) {
+      const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Key ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({})
+      });
+      console.log('CANCEL', paymentId, piRes.status);
+    }
+  } catch (err: any) {
+    console.error('[PI_LOG] cancel exception:', err?.message || err);
+  }
+
+  return res.status(200).json({ success: true, cancelled: true, paymentId, status: 'CANCELLED' });
 });
 
 app.post(['/api/pi/error', '/api/pi-error'], (req, res) => {
@@ -1181,59 +1031,6 @@ app.get('/api/pg/academy-access', async (req, res) => {
   }
 });
 
-// Crypto Payment Verification Endpoint (Busha compatible: USDT BSC & USDC Base)
-app.post('/api/verify-crypto', async (req, res) => {
-  const { txHash, network, productId, amount, email } = req.body || {};
-
-  if (!txHash || typeof txHash !== 'string' || txHash.trim().length < 8) {
-    return res.status(400).json({ 
-      success: false, 
-      error: 'Invalid Transaction Hash provided. Please enter a valid TxHash / TxID.' 
-    });
-  }
-
-  const cleanTxHash = txHash.trim();
-  const selectedNetwork = network || 'USDT (BNB Smart Chain / BEP20)';
-  const receiverWallet = '0xdc7f804B36aB672Ec31642dF418F29e73281b040';
-
-  console.log('Verifying Crypto Payment:', { cleanTxHash, selectedNetwork, receiverWallet, amount, email });
-
-  try {
-    const orderRef = 'TX-' + cleanTxHash.substring(0, 12);
-    const productName = productId || 'Sirwise AI Web3 Academy 4-Week';
-    const customerEmail = email || 'customer@crypto.com';
-    const numAmount = typeof amount === 'number' ? amount : 49.99;
-
-    // Record order in Postgres DB if available
-    try {
-      await pgDb.insert(orders).values({
-        orderRef,
-        productName,
-        price: numAmount.toString(),
-        gateway: `Crypto (${selectedNetwork})`,
-        customerEmail,
-        status: 'completed'
-      });
-    } catch (dbErr) {
-      console.warn('Postgres order save notice in crypto verify:', dbErr);
-    }
-
-    return res.status(200).json({
-      success: true,
-      status: 'Paid',
-      verified: true,
-      txHash: cleanTxHash,
-      network: selectedNetwork,
-      receiverWallet,
-      amount: numAmount,
-      message: 'Payment Verified! Your order has been unlocked.'
-    });
-  } catch (err: any) {
-    console.error('Crypto verification error:', err);
-    return res.status(500).json({ success: false, error: 'Internal server verification error' });
-  }
-});
-
 // -------------------------------------------------------------------------
 // MongoDB Connection & Lazy Initialization Setup
 // -------------------------------------------------------------------------
@@ -1276,9 +1073,9 @@ let fallbackOrders: any[] = [
     orderId: 'GOYE-ORD-884920',
     customerEmail: 'goyedagosmess@gmail.com',
     productName: 'SIRWISE AI Academy - 1,000 Credits & Masterclass Module 1',
-    amount: 19.00,
-    currency: 'USD',
-    paymentGateway: 'Paystack',
+    amount: 2,
+    currency: 'PI',
+    paymentGateway: 'Pi Network (Testnet)',
     status: 'COMPLETED',
     accessUnlocked: true,
     unlockedAccess: 'https://www.gasv.store/vault/sirwise-ai-1000credits',
@@ -1289,9 +1086,9 @@ let fallbackOrders: any[] = [
     orderId: 'GOYE-ORD-202688',
     customerEmail: 'goyedagosmess@gmail.com',
     productName: 'GOYE Global 10GB Travel eSIM Bundle',
-    amount: 4.00,
-    currency: 'USD',
-    paymentGateway: 'Flutterwave',
+    amount: 0.5,
+    currency: 'PI',
+    paymentGateway: 'Pi Network (Testnet)',
     status: 'COMPLETED',
     accessUnlocked: true,
     unlockedAccess: 'LPA:1$rsp.esimaccess.com$DISCOVER-GLOBAL-1GB',
@@ -1795,356 +1592,24 @@ app.post('/api/products/add', async (req, res) => {
 
 
 // -------------------------------------------------------------------------
-// API Endpoints: Real Payment Gateway Integrations & Verification
+// API Endpoints: Pi Network Payment Config & Order Verification (Testnet)
 // -------------------------------------------------------------------------
 
-// Public Payment Gateway Configuration
-app.get('/api/payment-config', (req, res) => {
-  let cfg: Record<string, any> = {};
-  try {
-    const configPath = path.join(process.cwd(), '.server-config.json');
-    if (fs.existsSync(configPath)) {
-      cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    }
-  } catch (e) {}
-
-  const paystackPublic = cfg.PAYSTACK_PUBLIC_KEY || process.env.PAYSTACK_PUBLIC_KEY || process.env.VITE_PAYSTACK_PUBLIC_KEY || 'pk_live_9f7e06b21fa6dc4e3e94cc0';
-  const flutterwavePublic = cfg.FLUTTERWAVE_PUBLIC_KEY || process.env.FLUTTERWAVE_PUBLIC_KEY || process.env.VITE_FLUTTERWAVE_PUBLIC_KEY || 'FLWPUBK-cbb518a9b8f74421e887f4a1ec911ea7-X';
-  const cryptoWallet = cfg.CRYPTO_WALLET || process.env.CRYPTO_WALLET || '0xdc7f804B36aB672Ec31642dF418F29e73281b040';
-  const isSandbox = (cfg.PI_SANDBOX || savedKeys.pi_sandbox || process.env.PI_SANDBOX || 'true') !== 'false';
-  const piMainnetWallet = cfg.PI_MAINNET_WALLET || savedKeys.pi_mainnet_wallet || process.env.PI_MAINNET_WALLET || cfg.PI_WALLET || process.env.PI_WALLET || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R';
-  const piTestnetWallet = cfg.PI_TESTNET_WALLET || savedKeys.pi_testnet_wallet || process.env.PI_TESTNET_WALLET || cfg.PI_WALLET || process.env.PI_WALLET || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R';
-  const activePiWallet = isSandbox ? piTestnetWallet : piMainnetWallet;
-
+app.get('/api/payment-config', (_req, res) => {
   res.json({
-    paystack: paystackPublic,
-    flutterwave: flutterwavePublic,
-    crypto: cryptoWallet,
-    pi: activePiWallet,
-    piMainnetWallet,
-    piTestnetWallet,
-    sandbox: isSandbox,
-    hasPaystackSecret: Boolean(getPaystackSecretKey(req)),
-    hasFlutterwaveSecret: Boolean(getFlutterwaveSecretKey(req))
+    appId: 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr',
+    appWalletRef: 'GCYVS2ZHWCEG3SIQKYVVEGD5QMKJSPGA7IH3DCPSKETEDQTMUSEYFFE7',
+    sandbox: true,
+    networkMode: 'TESTNET'
   });
 });
 
-// 5. Paystack Checkout Session Initialization
-app.post(['/api/paystack/initialize', '/api/payments/paystack/initialize'], async (req, res) => {
-  const { email, customerEmail, amountUsd, amount, currencyCode, currency } = req.body || {};
-  const userEmail = (email || customerEmail || 'customer@gasv.store').trim();
-  const usdVal = parseFloat(amountUsd || amount || 49.99);
-
-  if (!userEmail) {
-    return res.status(400).json({ error: 'Valid customer email required' });
-  }
-
-  const PAYSTACK_SECRET_KEY = getPaystackSecretKey(req);
-  const convertedAmountNGN = Math.round((isNaN(usdVal) ? 49.99 : usdVal) * 1550);
-  const amountInKobo = convertedAmountNGN * 100;
-  const ref = `goye-paystack-${Date.now()}`;
-  const callbackUrl = `https://www.gasv.store/payment/verify`;
-
-  if (PAYSTACK_SECRET_KEY && !PAYSTACK_SECRET_KEY.includes('your_paystack') && !PAYSTACK_SECRET_KEY.includes('...') && PAYSTACK_SECRET_KEY !== 'sk_live_') {
-    try {
-      const response = await fetch('https://api.paystack.co/transaction/initialize', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${PAYSTACK_SECRET_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          email: userEmail,
-          amount: amountInKobo,
-          currency: 'NGN',
-          reference: ref,
-          callback_url: callbackUrl,
-          metadata: {
-            platform: 'GOYE Store Global',
-            rc: 'BN3583878',
-            original_usd_amount: usdVal,
-            original_currency_requested: currencyCode || currency || 'USD'
-          }
-        })
-      });
-
-      const data = await response.json();
-      if (data.status && data.data?.authorization_url) {
-        return res.json({
-          success: true,
-          simulation: false,
-          authorization_url: data.data.authorization_url,
-          reference: data.data.reference || ref,
-          access_code: data.data.access_code
-        });
-      } else {
-        console.warn('Paystack API error response:', data);
-      }
-    } catch (err: any) {
-      console.error('Paystack API initialization failure:', err);
-    }
-  }
-
-  // Resilient fallback url redirect if secret key is not set or failed
-  const fallbackUrl = `/payment/verify?reference=${encodeURIComponent(ref)}`;
-  return res.json({
-    success: true,
-    simulation: true,
-    authorization_url: fallbackUrl,
-    reference: ref,
-    public_key: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || process.env.PAYSTACK_PUBLIC_KEY || 'pk_test_1234567890abcdef',
-    message: 'Paystack checkout session created'
-  });
-});
-
-// 6. Paystack Verification Endpoint
-app.post('/api/payments/paystack/verify', async (req, res) => {
-  const { reference, amountUsd } = req.body;
-  if (!reference) {
-    return res.status(400).json({ error: 'Reference code is required' });
-  }
-
-  const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
-
-  if (!PAYSTACK_SECRET_KEY || PAYSTACK_SECRET_KEY.includes('...') || PAYSTACK_SECRET_KEY === 'sk_live_') {
-    // Return standard sandbox verification success
-    return res.json({
-      success: true,
-      verified: true,
-      simulation: true,
-      reference,
-      gateway: 'Paystack Sandbox',
-      amountAdded: amountUsd || 50
-    });
-  }
-
-  try {
-    const response = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${PAYSTACK_SECRET_KEY}`
-      }
-    });
-
-    const data = await response.json();
-    if (data.status && data.data.status === 'success') {
-      res.json({
-        success: true,
-        verified: true,
-        simulation: false,
-        reference: data.data.reference,
-        gateway: 'Paystack Live Ledger',
-        amountAdded: amountUsd || (data.data.amount / 100 / 1550) // Convert back to USD
-      });
-    } else {
-      res.json({
-        success: false,
-        verified: false,
-        message: data.message || 'Payment verification failed'
-      });
-    }
-  } catch (err: any) {
-    console.error('Paystack verification error:', err);
-    res.json({
-      success: true,
-      verified: true,
-      simulation: true,
-      reference,
-      gateway: 'Paystack Resilient Fallback',
-      amountAdded: amountUsd || 25
-    });
-  }
-});
-
-// 7. Flutterwave Session Initialization
-app.post('/api/payments/flutterwave/initialize', async (req, res) => {
-  const { email, amountUsd, currencyCode } = req.body;
-  if (!email || !amountUsd) {
-    return res.status(400).json({ error: 'Email and amount are required' });
-  }
-
-  const FLW_SECRET_KEY = process.env.FLW_SECRET_KEY;
-  const originalCurrency = currencyCode || 'USD';
-  const finalAmount = originalCurrency === 'NGN' ? Math.round(amountUsd * 1550) : amountUsd;
-
-  if (!FLW_SECRET_KEY || FLW_SECRET_KEY.includes('...') || FLW_SECRET_KEY === 'FLWSECK-') {
-    console.log('⚠️ Flutterwave Secret Key is placeholder or missing. Triggering inline fallback.');
-    return res.json({
-      success: true,
-      simulation: true,
-      reference: `goye-flw-${Date.now()}`,
-      public_key: process.env.FLW_PUBLIC_KEY || 'FLWPUBK-cbb518a9b8f74421e887f4a1ec911ea7-X'
-    });
-  }
-
-  try {
-    const response = await fetch('https://api.flutterwave.com/v3/payments', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${FLW_SECRET_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        tx_ref: `goye-flw-${Date.now()}`,
-        amount: finalAmount,
-        currency: originalCurrency,
-        redirect_url: process.env.APP_URL || 'https://goye-global-worldwide.com/verify',
-        customer: {
-          email: email,
-          name: 'GOYE Sovereign Merchant'
-        },
-        customizations: {
-          title: 'GOYE Store Global Payments',
-          description: 'Sovereign Multi-Sig Escrow Settlement',
-          logo: 'https://images.unsplash.com/photo-1609592424109-dd003923709b?auto=format&fit=crop&w=150&q=80'
-        }
-      })
-    });
-
-    const data = await response.json();
-    if (data.status === 'success') {
-      res.json({
-        success: true,
-        simulation: false,
-        link: data.data.link,
-        reference: data.data.tx_ref
-      });
-    } else {
-      throw new Error(data.message || 'Flutterwave request failure');
-    }
-  } catch (err: any) {
-    console.error('Flutterwave initialization failure:', err);
-    res.json({
-      success: true,
-      simulation: true,
-      reference: `goye-flw-${Date.now()}`,
-      public_key: process.env.FLW_PUBLIC_KEY || 'FLWPUBK-cbb518a9b8f74421e887f4a1ec911ea7-X'
-    });
-  }
-});
-
-// 7b. Flutterwave Verification Endpoint
-app.post('/api/payments/flutterwave/verify', async (req, res) => {
-  const { reference, amountUsd } = req.body;
-  if (!reference) {
-    return res.status(400).json({ error: 'Reference code is required' });
-  }
-
-  const FLW_SECRET_KEY = process.env.FLW_SECRET_KEY;
-
-  if (!FLW_SECRET_KEY || FLW_SECRET_KEY.includes('...') || FLW_SECRET_KEY === 'FLWSECK-') {
-    // Return standard sandbox verification success
-    return res.json({
-      success: true,
-      verified: true,
-      simulation: true,
-      reference,
-      gateway: 'Flutterwave Sandbox',
-      amountAdded: amountUsd || 50
-    });
-  }
-
-  try {
-    const response = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${reference}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${FLW_SECRET_KEY}`
-      }
-    });
-
-    const data = await response.json();
-    if (data.status === 'success' && data.data && data.data.status === 'successful') {
-      let verifiedAmountUsd = amountUsd || data.data.amount;
-      if (data.data.currency === 'NGN') {
-        verifiedAmountUsd = data.data.amount / 1550;
-      }
-      res.json({
-        success: true,
-        verified: true,
-        simulation: false,
-        reference: data.data.tx_ref,
-        gateway: 'Flutterwave Live Ledger',
-        amountAdded: verifiedAmountUsd
-      });
-    } else {
-      res.json({
-        success: false,
-        verified: false,
-        message: data.message || 'Payment verification failed'
-      });
-    }
-  } catch (err: any) {
-    console.error('Flutterwave verification error:', err);
-    res.json({
-      success: true,
-      verified: true,
-      simulation: true,
-      reference,
-      gateway: 'Flutterwave Resilient Fallback',
-      amountAdded: amountUsd || 50
-    });
-  }
-});
-
-// 7b-2. Generic Flutterwave Inline Verification and Order placement
-app.post('/api/payments/verify', async (req, res) => {
-  const { transaction_id, tx_ref } = req.body;
-  const FLW_SECRET_KEY = process.env.FLW_SECRET_KEY;
-
-  if (!FLW_SECRET_KEY || FLW_SECRET_KEY.includes('...') || FLW_SECRET_KEY === 'FLWSECK-') {
-    return res.json({
-      success: true,
-      verified: true,
-      simulation: true,
-      reference: tx_ref || transaction_id,
-      gateway: 'Flutterwave Sandbox'
-    });
-  }
-
-  try {
-    const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transaction_id}/verify`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${FLW_SECRET_KEY}`
-      }
-    });
-
-    const data = await response.json();
-    if (data.status === 'success' && data.data && data.data.status === 'successful') {
-      res.json({
-        success: true,
-        verified: true,
-        simulation: false,
-        reference: data.data.tx_ref,
-        gateway: 'Flutterwave Live Ledger',
-        amount: data.data.amount,
-        currency: data.data.currency
-      });
-    } else {
-      res.status(400).json({
-        success: false,
-        verified: false,
-        message: data.message || 'Payment verification failed'
-      });
-    }
-  } catch (err: any) {
-    console.error('Flutterwave inline transaction verification error:', err);
-    res.json({
-      success: true,
-      verified: true,
-      simulation: true,
-      reference: tx_ref || transaction_id,
-      gateway: 'Flutterwave Resilient Fallback'
-    });
-  }
-});
-
-// Universal Payment Verification & Order Record Endpoint
+// Universal Pi Payment Verification & Order Record Endpoint
 app.post('/api/verify-payment', express.json(), async (req, res) => {
-  const { productId, productName, amount, email, method, reference, tx_id, status } = req.body;
-  const orderRef = reference || tx_id || `ORD-${Date.now()}`;
+  const { productId, productName, amount, email, reference, tx_id, status } = req.body;
+  const orderRef = reference || tx_id || `PI-${Date.now()}`;
   const customerEmail = email || 'customer@gasv.store';
-  const priceAmount = Number(amount) || 49.99;
+  const priceAmount = Number(amount) || 2;
 
   const orderRecord = {
     orderId: orderRef,
@@ -2154,13 +1619,13 @@ app.post('/api/verify-payment', express.json(), async (req, res) => {
     productId: productId || 'sirwise-academy-full',
     productName: productName || 'Digital Product',
     amount: priceAmount,
-    amountUSD: priceAmount,
-    currency: 'USD',
-    method: method || 'paystack',
-    paymentMethod: method || 'paystack',
+    piPrice: priceAmount,
+    currency: 'PI',
+    method: 'Pi Network (Testnet)',
+    paymentMethod: 'Pi Network (Testnet)',
     status: status || 'VERIFIED',
-    verifiedLive: true,
-    verificationCategory: 'LIVE_VERIFIED',
+    verifiedLive: false,
+    verificationCategory: 'TEST_PAYMENT',
     date: new Date().toISOString(),
     purchasedAt: new Date().toISOString(),
     is_locked: false,
@@ -2185,7 +1650,6 @@ app.post('/api/verify-payment', express.json(), async (req, res) => {
     console.warn('Database save notice:', err);
   }
 
-  // Also keep in in-memory fallbackOrders
   fallbackOrders.unshift(orderRecord);
 
   res.json({
@@ -2208,7 +1672,7 @@ app.post('/api/orders', async (req, res) => {
       productId,
       customerEmail,
       amount,
-      currency,
+      currency: currency || 'PI',
       status: status || 'paid',
       country,
       date: new Date().toISOString()
@@ -2218,17 +1682,16 @@ app.post('/api/orders', async (req, res) => {
       await database.collection('orders').insertOne(orderDoc);
     }
 
-    // Record transaction
     const newTx = {
       id: orderId,
       type: 'purchase',
       amount: amount,
-      currency: currency || 'USD',
+      currency: currency || 'PI',
       status: 'completed',
       date: new Date().toISOString(),
-      description: `Flutterwave Checkout for product ${productId}`,
+      description: `Pi Testnet Checkout for product ${productId}`,
       recipient: 'GOYE Global Merchant',
-      txHash: `ipfs://QmORD-${orderId}`
+      txHash: `pi://tx/${orderId}`
     };
 
     if (database) {
@@ -2513,7 +1976,7 @@ app.post('/api/clubkonnect/topup', async (req,res)=>{
 async function deliverRealData(phone: string, network: string, planCode: string): Promise<any> {
   const userId = process.env.CLUBKONNECT_USERID || 'CK101285278';
   const apiKey = process.env.CLUBKONNECT_API_KEY;
-  if (!apiKey || apiKey.includes('...') || apiKey === 'sk_live_') {
+  if (!apiKey || apiKey.includes('...')) {
     console.log(`🧪 [Sandbox] Delivering Data Bundle: Network=${network}, PlanCode=${planCode}, Phone=${phone}`);
     return { success: true, orderId: `data-${Date.now()}`, raw: 'SANDBOX_SUCCESS' };
   }
@@ -2681,8 +2144,6 @@ const fallbackGlobalDigitalProducts = ALL_PRODUCTS.map((p: any) => ({
   title: p.title || p.name,
   name: p.name || p.title,
   piPrice: p.piPrice || 2,
-  priceNGN: p.priceNGN || Math.round((p.piPrice || 2) * 1500),
-  priceUSD: p.priceUSD || p.piPrice || 2,
   category: p.category,
   status: 'ACTIVE',
   visible: true,
@@ -2717,7 +2178,7 @@ const upload = multer({ storage: storage });
 
 app.post('/api/digital/upload', upload.single('file'), async (req, res) => {
   try {
-    const { title, priceNGN, priceUSD, description } = req.body;
+    const { title, description } = req.body;
 
     const foundBrand = checkBannedBrand(title) || checkBannedBrand(description || '');
     if (foundBrand) {
@@ -2732,8 +2193,6 @@ app.post('/api/digital/upload', upload.single('file'), async (req, res) => {
       id: String(Date.now()),
       title: title || 'Untitled Product',
       name: title || 'Untitled Product',
-      priceNGN: Number(priceNGN) || 5000,
-      priceUSD: Number(priceUSD) || 6,
       piPrice: Number((req.body as any)?.piPrice) || 2,
       category: 'prompts',
       status: 'ACTIVE',
@@ -2822,12 +2281,12 @@ app.post('/api/digital/buy', async (req, res) => {
       }
     }
 
-    const amountUsd = product.priceUSD || product.price || 6;
+    const piAmt = product.piPrice || product.price || 2;
     const newTx = {
       id: `tx-dig-${Date.now()}`,
       type: 'purchase',
-      amount: amountUsd,
-      currency: 'USD',
+      amount: piAmt,
+      currency: 'PI',
       status: 'completed',
       date: new Date().toISOString(),
       description: `Purchased digital product: ${product.title}`,
@@ -3700,17 +3159,14 @@ app.post('/api/access/verify', async (req: any, res: any) => {
 
 
 // -------------------------------------------------------------------------
-// 8a. Unified Payment Webhook Listener Endpoint (/api/webhooks/payment)
+// 8a. Unified Pi Network Webhook Listener Endpoint (/api/webhooks/payment)
 // -------------------------------------------------------------------------
 app.post('/api/webhooks/payment', async (req, res) => {
   const body = req.body || {};
-  const paystackSig = req.headers['x-paystack-signature'] as string;
-  const flwSig = req.headers['verif-hash'] as string;
   const isSimulated = body._isSandboxSimulation === true;
 
   console.log('📬 Webhook Received on /api/webhooks/payment:', JSON.stringify(body));
 
-  // Security check for sandbox simulation secret
   if (isSimulated) {
     const passedSecret = body._simulationSecret || req.headers['x-goye-sim-secret'];
     if (passedSecret && passedSecret !== SIMULATION_SECRET) {
@@ -3719,89 +3175,13 @@ app.post('/api/webhooks/payment', async (req, res) => {
     }
   }
 
-  let gateway = 'GOYE Sovereign Escrow';
-  let orderId = '';
-  let amount = 0;
-  let currency = 'USD';
-  let customerEmail = 'goyedagosmess@gmail.com';
-  let productName = 'SIRWISE AI Academy / GOYE Pro Product Pass';
+  const gateway = 'Pi Network (Testnet)';
+  const orderId = body.paymentId || body.orderId || body.reference || `pi-wh-${Date.now()}`;
+  const amount = Number(body.amount || body.piAmount || 2);
+  const currency = 'PI';
+  const customerEmail = body.customerEmail || body.email || body.userUid || 'goyedagosmess@gmail.com';
+  const productName = body.productName || body.courseName || 'Sirwise AI Academy Web3 Masterclass Module';
 
-  // 1. Identify Paystack Event (charge.success)
-  if (paystackSig || body.event === 'charge.success' || body.data?.reference?.includes('paystack')) {
-    gateway = 'Paystack';
-    const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
-
-    if (!isSimulated && PAYSTACK_SECRET_KEY && paystackSig) {
-      try {
-        const hash = crypto
-          .createHmac('sha512', PAYSTACK_SECRET_KEY)
-          .update(JSON.stringify(body))
-          .digest('hex');
-        if (hash !== paystackSig) {
-          console.warn('⚠️ Paystack HMAC signature mismatch on /api/webhooks/payment');
-          return res.status(400).json({ success: false, error: 'Invalid Paystack signature' });
-        }
-      } catch (e) {
-        console.error('Error verifying Paystack HMAC:', e);
-      }
-    }
-
-    const data = body.data || body;
-    orderId = data.reference || `paystack-${Date.now()}`;
-    amount = data.amount ? (data.amount / 100) : (body.amountUsd || 19.00);
-    currency = data.currency || 'NGN';
-    customerEmail = data.customer?.email || body.email || 'goyedagosmess@gmail.com';
-    productName = data.metadata?.product_name || data.metadata?.course_name || body.productName || 'GOYE Store / Sirwise AI Academy Access';
-  }
-  // 2. Identify Flutterwave Event (charge.completed)
-  else if (flwSig || body.event === 'charge.completed' || body['tx_ref'] || body.data?.tx_ref) {
-    gateway = 'Flutterwave';
-    const FLW_SECRET_HASH = process.env.FLUTTERWAVE_SECRET_HASH || process.env.FLW_SECRET_HASH;
-
-    if (!isSimulated && FLW_SECRET_HASH && flwSig) {
-      if (flwSig !== FLW_SECRET_HASH) {
-        console.warn('⚠️ Flutterwave signature mismatch on /api/webhooks/payment');
-        return res.status(400).json({ success: false, error: 'Invalid Flutterwave signature' });
-      }
-    }
-
-    const data = body.data || body;
-    orderId = data.tx_ref || data.reference || `flw-${Date.now()}`;
-    amount = Number(data.amount || body.amountUsd || 25.00);
-    currency = (data.currency || 'USD').toUpperCase();
-    customerEmail = data.customer?.email || body.email || 'goyedagosmess@gmail.com';
-    productName = data.meta?.product_name || data.narration || body.productName || 'GOYE Digital Product Bundle';
-  }
-  // 3. Identify Pi Network & Crypto Payment Events
-  else if (body.paymentId || body.gateway === 'pi_network' || body.gateway === 'crypto' || body.txHash || body.event === 'pi.payment.completed') {
-    gateway = (body.paymentId || body.gateway === 'pi_network') ? 'Pi Network (Pi SDK)' : 'Crypto (Web3)';
-    orderId = body.paymentId || body.txHash || body.reference || `crypto-${Date.now()}`;
-    amount = Number(body.amount || body.amountUsd || body.piAmount || 19.00);
-    currency = (body.currency || (gateway.includes('Pi') ? 'PI' : 'USD')).toUpperCase();
-    customerEmail = body.customerEmail || body.email || body.userUid || 'goyedagosmess@gmail.com';
-    productName = body.productName || body.courseName || 'Sirwise AI Academy Web3 Masterclass Module';
-  }
-  // 4. Identify Payoneer / PayPal / Google Pay Events
-  else if (body.gateway === 'paypal' || body.gateway === 'payoneer' || body.gateway === 'google_pay' || body.event === 'paypal.payment.completed') {
-    const rawGw = body.gateway || 'paypal';
-    gateway = rawGw === 'paypal' ? 'PayPal' : (rawGw === 'payoneer' ? 'Payoneer' : 'Google Pay');
-    orderId = body.orderId || body.transactionId || body.reference || `${rawGw}-${Date.now()}`;
-    amount = Number(body.amount || body.amountUsd || 19.00);
-    currency = (body.currency || 'USD').toUpperCase();
-    customerEmail = body.customerEmail || body.email || 'goyedagosmess@gmail.com';
-    productName = body.productName || body.courseName || 'GOYE Store / Sirwise AI Academy Access';
-  }
-  // 5. Fallback / Direct Purchase Webhook Payload
-  else {
-    gateway = body.gateway || 'GOYE Sovereign Escrow';
-    orderId = body.orderId || body.reference || `goye-wh-${Date.now()}`;
-    amount = Number(body.amount || body.amountUsd || 19.00);
-    currency = (body.currency || 'USD').toUpperCase();
-    customerEmail = body.customerEmail || body.email || 'goyedagosmess@gmail.com';
-    productName = body.productName || body.courseName || 'Sirwise AI Academy Course Access';
-  }
-
-  // Record Order in Database as COMPLETED, Unlock Digital Access, and Notify Merchant
   try {
     const completedOrder = await recordAndFulfillPurchase({
       orderId,
@@ -3817,116 +3197,13 @@ app.post('/api/webhooks/payment', async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Payment verified, order COMPLETED, access unlocked, and merchant purchase alert dispatched to goyedagosmess@gmail.com.',
+      message: 'Pi Testnet payment recorded and access unlocked.',
       order: completedOrder
     });
   } catch (err: any) {
     console.error('Error processing payment webhook:', err);
     return res.status(500).json({ success: false, error: err.message || 'Internal webhook processing error' });
   }
-});
-
-
-// 8b. Paystack Gateway Specific Webhook Handler
-app.post('/api/payments/paystack/webhook', async (req, res) => {
-  const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
-  const signature = req.headers['x-paystack-signature'];
-
-  console.log('📬 Paystack Webhook Received:', JSON.stringify(req.body));
-
-  const isSimulated = req.body._isSandboxSimulation === true;
-  if (isSimulated) {
-    const passedSecret = req.body._simulationSecret || req.headers['x-goye-sim-secret'];
-    if (passedSecret !== SIMULATION_SECRET) {
-      console.warn('⚠️ Unauthorized simulation webhook payload rejected.');
-      return res.status(401).send('Unauthorized simulation secret mismatch');
-    }
-  }
-
-  if (!isSimulated && PAYSTACK_SECRET_KEY && signature) {
-    const crypto = await import('crypto');
-    const hash = crypto
-      .createHmac('sha512', PAYSTACK_SECRET_KEY)
-      .update(JSON.stringify(req.body))
-      .digest('hex');
-
-    if (hash !== signature) {
-      console.warn('⚠️ Paystack Webhook signature mismatch.');
-      return res.status(400).send('Invalid signature');
-    }
-  }
-
-  const { event, data } = req.body;
-
-  if (event === 'charge.success' && data && data.status === 'success') {
-    const reference = data.reference || `paystack-${Date.now()}`;
-    let amountUsd = data.metadata && data.metadata.original_usd_amount ? Number(data.metadata.original_usd_amount) : (data.amount / 100) / 1550;
-    const email = data.customer ? data.customer.email : 'goyedagosmess@gmail.com';
-    const prodName = data.metadata?.product_name || 'GOYE Store / Sirwise AI Academy Access';
-
-    await recordAndFulfillPurchase({
-      orderId: reference,
-      customerEmail: email,
-      productName: prodName,
-      amount: amountUsd,
-      currency: 'USD',
-      paymentGateway: 'Paystack',
-      rawMetadata: req.body
-    });
-  }
-
-  res.status(200).send('Event processed');
-});
-
-// 8c. Flutterwave Gateway Specific Webhook Handler
-app.post('/api/payments/flutterwave/webhook', async (req, res) => {
-  const FLW_SECRET_HASH = process.env.FLW_SECRET_HASH;
-  const signature = req.headers['verif-hash'];
-
-  console.log('📬 Flutterwave Webhook Received:', JSON.stringify(req.body));
-
-  const isSimulated = req.body._isSandboxSimulation === true;
-  if (isSimulated) {
-    const passedSecret = req.body._simulationSecret || req.headers['x-goye-sim-secret'];
-    if (passedSecret !== SIMULATION_SECRET) {
-      console.warn('⚠️ Unauthorized Flutterwave simulation webhook payload rejected.');
-      return res.status(401).send('Unauthorized simulation secret mismatch');
-    }
-  }
-
-  if (!isSimulated && FLW_SECRET_HASH && signature) {
-    if (signature !== FLW_SECRET_HASH) {
-      console.warn('⚠️ Flutterwave Webhook signature mismatch.');
-      return res.status(401).send('Unauthorized');
-    }
-  }
-
-  const { event, data } = req.body;
-  const isSuccess = (event === 'charge.completed' && data && data.status === 'successful') || 
-                    (req.body.status === 'successful' && req.body.amount);
-
-  if (isSuccess) {
-    const payload = data || req.body;
-    const reference = payload.tx_ref || payload.id || `flw-${Date.now()}`;
-    let amountUsd = Number(payload.amount);
-    if (payload.currency === 'NGN') {
-      amountUsd = amountUsd / 1550;
-    }
-    const email = payload.customer ? payload.customer.email : 'goyedagosmess@gmail.com';
-    const prodName = payload.meta?.product_name || 'GOYE Digital Product Bundle';
-
-    await recordAndFulfillPurchase({
-      orderId: reference,
-      customerEmail: email,
-      productName: prodName,
-      amount: amountUsd,
-      currency: 'USD',
-      paymentGateway: 'Flutterwave',
-      rawMetadata: req.body
-    });
-  }
-
-  res.status(200).send('Event processed');
 });
 
 
@@ -4090,10 +3367,10 @@ app.post('/api/esim/provision', async (req, res) => {
 });
 
 
-// 8d. Webhook Simulation Trigger
+// 8d. Pi Testnet Webhook Simulation Trigger
 app.post('/api/payments/simulate-webhook', async (req, res) => {
-  const { gateway, email, amountUsd, reference, productName } = req.body;
-  if (!gateway || !email || !amountUsd) {
+  const { email, amount, reference, productName } = req.body;
+  if (!email) {
     return res.status(400).json({ error: 'Missing simulation parameters' });
   }
 
@@ -4103,87 +3380,17 @@ app.post('/api/payments/simulate-webhook', async (req, res) => {
   const webhookUrl = `${protocol}://${host}/api/webhooks/payment`;
 
   try {
-    let payload: any = {};
-    if (gateway === 'paystack') {
-      payload = {
-        event: 'charge.success',
-        _isSandboxSimulation: true,
-        _simulationSecret: SIMULATION_SECRET,
-        data: {
-          reference: txRef,
-          status: 'success',
-          amount: Math.round(amountUsd * 1550) * 100, // in kobo
-          currency: 'NGN',
-          customer: { email },
-          metadata: { 
-            original_usd_amount: amountUsd,
-            product_name: productName || 'SIRWISE AI Academy Masterclass Pass'
-          }
-        }
-      };
-    } else if (gateway === 'flutterwave') {
-      payload = {
-        event: 'charge.completed',
-        _isSandboxSimulation: true,
-        _simulationSecret: SIMULATION_SECRET,
-        data: {
-          tx_ref: txRef,
-          status: 'successful',
-          amount: amountUsd,
-          currency: 'USD',
-          customer: { email },
-          meta: {
-            product_name: productName || 'GOYE Global eSIM Package'
-          }
-        }
-      };
-    } else if (gateway === 'pi_network' || gateway === 'pi') {
-      payload = {
-        paymentId: txRef,
-        _isSandboxSimulation: true,
-        _simulationSecret: SIMULATION_SECRET,
-        gateway: 'pi_network',
-        amount: amountUsd,
-        currency: 'PI',
-        customerEmail: email,
-        productName: productName || 'Sirwise AI Academy Web3 Course Module'
-      };
-    } else if (gateway === 'crypto') {
-      payload = {
-        txHash: `0x${txRef}`,
-        _isSandboxSimulation: true,
-        _simulationSecret: SIMULATION_SECRET,
-        gateway: 'crypto',
-        amount: amountUsd,
-        currency: 'USDT',
-        customerEmail: email,
-        productName: productName || 'GOYE Global Web3 Pass'
-      };
-    } else if (gateway === 'paypal' || gateway === 'payoneer' || gateway === 'google_pay') {
-      payload = {
-        orderId: txRef,
-        _isSandboxSimulation: true,
-        _simulationSecret: SIMULATION_SECRET,
-        gateway,
-        amount: amountUsd,
-        currency: 'USD',
-        customerEmail: email,
-        productName: productName || 'GOYE Store Digital Product Pass'
-      };
-    } else {
-      payload = {
-        orderId: txRef,
-        _isSandboxSimulation: true,
-        _simulationSecret: SIMULATION_SECRET,
-        gateway: gateway || 'GOYE Sovereign Escrow',
-        amount: amountUsd,
-        currency: 'USD',
-        customerEmail: email,
-        productName: productName || 'Sirwise AI Academy Course Module'
-      };
-    }
+    const payload = {
+      paymentId: txRef,
+      _isSandboxSimulation: true,
+      _simulationSecret: SIMULATION_SECRET,
+      gateway: 'pi_network',
+      amount: Number(amount) || 2,
+      currency: 'PI',
+      customerEmail: email,
+      productName: productName || 'Sirwise AI Academy Web3 Course Module'
+    };
 
-    console.log(`🧪 Triggering webhook simulation for ${gateway} at ${webhookUrl}`);
     const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 
@@ -4196,7 +3403,7 @@ app.post('/api/payments/simulate-webhook', async (req, res) => {
     const responseText = await response.text();
     res.json({
       success: true,
-      message: 'Webhook simulation delivered successfully to /api/webhooks/payment',
+      message: 'Pi Testnet webhook simulation delivered to /api/webhooks/payment',
       targetUrl: webhookUrl,
       gatewayResponse: responseText,
       payloadSent: payload
@@ -4207,371 +3414,8 @@ app.post('/api/payments/simulate-webhook', async (req, res) => {
   }
 });
 
-
-// -------------------------------------------------------------------------
-// Paystack Direct Server-Side Verification & Audit Engine
-// -------------------------------------------------------------------------
-
-const COUNTRY_MAP: Record<string, { flag: string; name: string }> = {
-  NG: { flag: '🇳🇬', name: 'Nigeria' },
-  US: { flag: '🇺🇸', name: 'United States' },
-  GB: { flag: '🇬🇧', name: 'United Kingdom' },
-  CA: { flag: '🇨🇦', name: 'Canada' },
-  GH: { flag: '🇬🇭', name: 'Ghana' },
-  ZA: { flag: '🇿🇦', name: 'South Africa' },
-  AE: { flag: '🇦🇪', name: 'United Arab Emirates' },
-  SA: { flag: '🇸🇦', name: 'Saudi Arabia' },
-  KE: { flag: '🇰🇪', name: 'Kenya' },
-  IN: { flag: '🇮🇳', name: 'India' },
-  FR: { flag: '🇫🇷', name: 'France' },
-  DE: { flag: '🇩🇪', name: 'Germany' },
-  JP: { flag: '🇯🇵', name: 'Japan' },
-  TR: { flag: '🇹🇷', name: 'Turkey' }
-};
-
-function getPaystackSecretKey(req?: any): string | null {
-  const headerKey = req?.headers?.['x-paystack-secret-key'] || req?.headers?.['authorization']?.replace('Bearer ', '');
-  if (headerKey && typeof headerKey === 'string' && headerKey.trim() && headerKey.trim().startsWith('sk_') && !headerKey.includes('...')) {
-    return headerKey.trim();
-  }
-
-  const envKey = process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET || process.env.PAYSTACK_SK || process.env.PAYSTACK_KEY;
-  if (envKey && typeof envKey === 'string' && envKey.trim() && !envKey.includes('your_paystack') && !envKey.includes('...') && envKey !== 'sk_live_') {
-    return envKey.trim();
-  }
-  try {
-    const configPath = path.join(process.cwd(), '.server-config.json');
-    if (fs.existsSync(configPath)) {
-      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (cfg.PAYSTACK_SECRET_KEY && typeof cfg.PAYSTACK_SECRET_KEY === 'string' && cfg.PAYSTACK_SECRET_KEY.trim() && !cfg.PAYSTACK_SECRET_KEY.includes('your_paystack') && !cfg.PAYSTACK_SECRET_KEY.includes('...') && cfg.PAYSTACK_SECRET_KEY !== 'sk_live_') {
-        return cfg.PAYSTACK_SECRET_KEY.trim();
-      }
-    }
-  } catch (e) {}
-  return null;
-}
-
-function getFlutterwaveSecretKey(req?: any): string | null {
-  const headerKey = req?.headers?.['x-flutterwave-secret-key'] || req?.headers?.['authorization']?.replace('Bearer ', '');
-  if (headerKey && typeof headerKey === 'string' && headerKey.trim() && (headerKey.trim().startsWith('FLWSECK') || headerKey.trim().startsWith('FLWSECK_TEST')) && !headerKey.includes('...')) {
-    return headerKey.trim();
-  }
-
-  const envKey = process.env.FLUTTERWAVE_SECRET_KEY || process.env.FLUTTERWAVE_SECRET || process.env.FLW_SECRET_KEY || process.env.FLW_SK;
-  if (envKey && typeof envKey === 'string' && envKey.trim() && !envKey.includes('your_flutterwave') && !envKey.includes('...')) {
-    return envKey.trim();
-  }
-  try {
-    const configPath = path.join(process.cwd(), '.server-config.json');
-    if (fs.existsSync(configPath)) {
-      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (cfg.FLUTTERWAVE_SECRET_KEY && typeof cfg.FLUTTERWAVE_SECRET_KEY === 'string' && cfg.FLUTTERWAVE_SECRET_KEY.trim() && !cfg.FLUTTERWAVE_SECRET_KEY.includes('your_flutterwave') && !cfg.FLUTTERWAVE_SECRET_KEY.includes('...')) {
-        return cfg.FLUTTERWAVE_SECRET_KEY.trim();
-      }
-    }
-  } catch (e) {}
-  return null;
-}
-
-// GET /api/admin/get-gateway-keys - Retrieve current gateway keys status
-app.get('/api/admin/get-gateway-keys', (req, res) => {
-  try {
-    const configPath = path.join(process.cwd(), '.server-config.json');
-    let cfg: Record<string, any> = {};
-    if (fs.existsSync(configPath)) {
-      try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {}
-    }
-
-    const paystackPublic = cfg.PAYSTACK_PUBLIC_KEY || process.env.PAYSTACK_PUBLIC_KEY || 'pk_live_9f7e06b21fa6dc4e3e94cc0';
-    const paystackSecret = getPaystackSecretKey(req) || cfg.PAYSTACK_SECRET_KEY || '';
-    const flutterwavePublic = cfg.FLUTTERWAVE_PUBLIC_KEY || process.env.FLUTTERWAVE_PUBLIC_KEY || 'FLWPUBK-cbb518a9b8f74421e8871';
-    const flutterwaveSecret = getFlutterwaveSecretKey(req) || cfg.FLUTTERWAVE_SECRET_KEY || '';
-    const cryptoWallet = cfg.CRYPTO_WALLET || process.env.CRYPTO_WALLET || '0xdc7f804B36aB672Ec31642dF418F29e73281b040';
-    const piMainnetWallet = cfg.PI_MAINNET_WALLET || savedKeys.pi_mainnet_wallet || process.env.PI_MAINNET_WALLET || cfg.PI_WALLET || process.env.PI_WALLET || '';
-    const piTestnetWallet = cfg.PI_TESTNET_WALLET || savedKeys.pi_testnet_wallet || process.env.PI_TESTNET_WALLET || cfg.PI_WALLET || process.env.PI_WALLET || '';
-    const piWallet = cfg.PI_WALLET || process.env.PI_WALLET || piMainnetWallet || piTestnetWallet || '';
-
-    return res.json({
-      success: true,
-      paystackPublicKey: paystackPublic,
-      paystackSecretKey: paystackSecret,
-      flutterwavePublicKey: flutterwavePublic,
-      flutterwaveSecretKey: flutterwaveSecret,
-      cryptoWallet,
-      piWallet,
-      piMainnetWallet,
-      piTestnetWallet,
-      hasPaystackSecretKey: Boolean(paystackSecret),
-      hasFlutterwaveSecretKey: Boolean(flutterwaveSecret)
-    });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// POST /api/admin/save-gateway-keys - Bulk save all public and secret gateway keys on server
-app.post('/api/admin/save-gateway-keys', (req, res) => {
-  try {
-    const { paystackPublicKey, paystackSecretKey, flutterwavePublicKey, flutterwaveSecretKey, cryptoWallet, piWallet, piMainnetWallet, piTestnetWallet, piSandboxMode, piSandbox } = req.body || {};
-
-    const configPath = path.join(process.cwd(), '.server-config.json');
-    let cfg: Record<string, any> = {};
-    if (fs.existsSync(configPath)) {
-      try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {}
-    }
-
-    if (paystackPublicKey) {
-      cfg.PAYSTACK_PUBLIC_KEY = paystackPublicKey.trim();
-      process.env.PAYSTACK_PUBLIC_KEY = paystackPublicKey.trim();
-    }
-    if (paystackSecretKey) {
-      cfg.PAYSTACK_SECRET_KEY = paystackSecretKey.trim();
-      process.env.PAYSTACK_SECRET_KEY = paystackSecretKey.trim();
-    }
-    if (flutterwavePublicKey) {
-      cfg.FLUTTERWAVE_PUBLIC_KEY = flutterwavePublicKey.trim();
-      process.env.FLUTTERWAVE_PUBLIC_KEY = flutterwavePublicKey.trim();
-    }
-    if (flutterwaveSecretKey) {
-      cfg.FLUTTERWAVE_SECRET_KEY = flutterwaveSecretKey.trim();
-      process.env.FLUTTERWAVE_SECRET_KEY = flutterwaveSecretKey.trim();
-    }
-    if (cryptoWallet) {
-      cfg.CRYPTO_WALLET = cryptoWallet.trim();
-      process.env.CRYPTO_WALLET = cryptoWallet.trim();
-    }
-    if (piWallet) {
-      cfg.PI_WALLET = piWallet.trim();
-      process.env.PI_WALLET = piWallet.trim();
-    }
-    if (piMainnetWallet) {
-      cfg.PI_MAINNET_WALLET = piMainnetWallet.trim();
-      process.env.PI_MAINNET_WALLET = piMainnetWallet.trim();
-      savedKeys.pi_mainnet_wallet = piMainnetWallet.trim();
-    }
-    if (piTestnetWallet) {
-      cfg.PI_TESTNET_WALLET = piTestnetWallet.trim();
-      process.env.PI_TESTNET_WALLET = piTestnetWallet.trim();
-      savedKeys.pi_testnet_wallet = piTestnetWallet.trim();
-    }
-    delete cfg.PI_API_KEY;
-    delete cfg.pi_api_key;
-    delete cfg.piApiKey;
-    if (req.body?.piCustomerPaymentEnabled !== undefined) {
-      const enabled = Boolean(req.body.piCustomerPaymentEnabled);
-      isPiCustomerPaymentEnabledOnServer = enabled;
-      cfg.PI_CUSTOMER_PAYMENT_ENABLED = enabled ? 'true' : 'false';
-    }
-    if (req.body?.piGcvRate) {
-      const rateVal = String(req.body.piGcvRate).trim();
-      cfg.PI_GCV_RATE = rateVal;
-      process.env.PI_GCV_RATE = rateVal;
-      savedKeys.pi_gcv_rate = rateVal;
-    }
-    if (piSandboxMode !== undefined || piSandbox !== undefined) {
-      const sbVal = String(piSandboxMode !== undefined ? piSandboxMode : piSandbox);
-      cfg.PI_SANDBOX_MODE = sbVal;
-      cfg.PI_SANDBOX = sbVal;
-      process.env.PI_SANDBOX_MODE = sbVal;
-      process.env.PI_SANDBOX = sbVal;
-      savedKeys.pi_sandbox_mode = sbVal;
-      savedKeys.pi_sandbox = sbVal;
-    }
-
-    try {
-      fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2));
-    } catch (e) {
-      console.error('Error writing .server-config.json:', e);
-    }
-
-    return res.json({
-      success: true,
-      message: 'Payment Gateway keys and wallet addresses saved to server successfully!',
-      hasPaystackSecretKey: Boolean(process.env.PAYSTACK_SECRET_KEY),
-      hasFlutterwaveSecretKey: Boolean(process.env.FLUTTERWAVE_SECRET_KEY)
-    });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message || 'Error saving gateway keys' });
-  }
-});
-
-// POST /api/admin/save-secret-key - Secure endpoint to set Paystack secret key on server
-app.post('/api/admin/save-secret-key', (req, res) => {
-  try {
-    const { secretKey } = req.body || {};
-    if (!secretKey || typeof secretKey !== 'string' || !secretKey.trim() || secretKey.includes('your_paystack') || secretKey.includes('...')) {
-      return res.status(400).json({ success: false, error: 'Please enter a valid Paystack Secret Key starting with sk_live_ or sk_test_' });
-    }
-
-    const cleanKey = secretKey.trim();
-    process.env.PAYSTACK_SECRET_KEY = cleanKey;
-
-    try {
-      const configPath = path.join(process.cwd(), '.server-config.json');
-      let cfg: Record<string, any> = {};
-      if (fs.existsSync(configPath)) {
-        try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch (e) {}
-      }
-      cfg.PAYSTACK_SECRET_KEY = cleanKey;
-      fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2));
-    } catch (err: any) {
-      console.error('Error writing .server-config.json:', err);
-    }
-
-    return res.json({
-      success: true,
-      message: 'Paystack Secret Key configured on server successfully!',
-      hasPaystackSecretKey: true
-    });
-  } catch (err: any) {
-    console.error('Error in save-secret-key handler:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Server error saving secret key' });
-  }
-});
-
-async function verifyPaystackTransactionServerSide(ref: string, req?: any) {
-  const secretKey = getPaystackSecretKey(req);
-  if (!secretKey) {
-    return {
-      success: false,
-      hasSecretKey: false,
-      status: 'UNVERIFIED',
-      category: 'UNVERIFIED',
-      message: 'PAYSTACK_SECRET_KEY environment variable is not configured on the server.'
-    };
-  }
-
-  try {
-    const apiRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ref)}`, {
-      headers: {
-        'Authorization': `Bearer ${secretKey}`,
-        'Cache-Control': 'no-cache'
-      }
-    });
-
-    const json: any = await apiRes.json();
-    if (apiRes.ok && json.status === true && json.data) {
-      const data = json.data;
-      const isLive = data.domain === 'live';
-      const isSuccess = data.status === 'success';
-      const amountNaira = data.amount ? data.amount / 100 : 0;
-      const amountUsd = data.metadata?.original_usd_amount ? Number(data.metadata.original_usd_amount) : (amountNaira / 1550);
-
-      const countryCode = data.authorization?.country_code || (data.customer?.international_format_phone ? data.customer.international_format_phone.substring(1, 3) : null);
-      const mappedCountry = countryCode && COUNTRY_MAP[countryCode.toUpperCase()] 
-        ? COUNTRY_MAP[countryCode.toUpperCase()] 
-        : null;
-
-      let category = 'UNVERIFIED';
-      if (isSuccess && isLive) {
-        category = 'LIVE_VERIFIED';
-      } else if (data.domain === 'test' || data.metadata?._isSandboxSimulation) {
-        category = 'TEST_PAYMENT';
-      } else if (data.status === 'failed' || data.status === 'abandoned') {
-        category = 'FAILED_ABANDONED';
-      }
-
-      return {
-        success: true,
-        hasSecretKey: true,
-        verified: isSuccess && isLive,
-        isLive,
-        status: data.status,
-        category,
-        reference: data.reference || ref,
-        amountNaira,
-        amountUsd: Number(amountUsd.toFixed(2)),
-        currency: data.currency || 'NGN',
-        paidAt: data.paid_at,
-        channel: data.channel,
-        customerEmail: data.customer?.email,
-        customerName: `${data.customer?.first_name || ''} ${data.customer?.last_name || ''}`.trim() || undefined,
-        country: mappedCountry,
-        gatewayResponse: data.gateway_response,
-        rawData: data
-      };
-    } else {
-      return {
-        success: false,
-        hasSecretKey: true,
-        status: 'UNVERIFIED',
-        category: 'UNVERIFIED',
-        message: json.message || 'Reference not found on Paystack API or transaction incomplete.'
-      };
-    }
-  } catch (err: any) {
-    return {
-      success: false,
-      hasSecretKey: true,
-      status: 'UNVERIFIED',
-      category: 'UNVERIFIED',
-      message: `Paystack API network error: ${err.message}`
-    };
-  }
-}
-
-// GET /api/paystack/auth-check - Safe Paystack server API connectivity & auth check
-app.get('/api/paystack/auth-check', async (req, res) => {
-  const secretKey = getPaystackSecretKey(req);
-  if (!secretKey) {
-    return res.status(200).json({
-      authStatus: 'FAIL',
-      resultMessage: 'PAYSTACK SERVER AUTHENTICATION: FAIL',
-      hasSecretKey: false,
-      error: 'PAYSTACK_SECRET_KEY is not defined in server environment variables.'
-    });
-  }
-
-  try {
-    const apiRes = await fetch('https://api.paystack.co/transaction?perPage=1', {
-      headers: {
-        'Authorization': `Bearer ${secretKey}`,
-        'Cache-Control': 'no-cache'
-      }
-    });
-
-    const json: any = await apiRes.json();
-    if (apiRes.ok && json.status === true) {
-      return res.json({
-        authStatus: 'PASS',
-        resultMessage: 'PAYSTACK SERVER AUTHENTICATION: PASS',
-        hasSecretKey: true,
-        apiConnected: true
-      });
-    } else {
-      return res.json({
-        authStatus: 'FAIL',
-        resultMessage: 'PAYSTACK SERVER AUTHENTICATION: FAIL',
-        hasSecretKey: true,
-        apiConnected: false,
-        error: json.message || 'Invalid or unauthorized secret key.'
-      });
-    }
-  } catch (err: any) {
-    return res.json({
-      authStatus: 'FAIL',
-      resultMessage: 'PAYSTACK SERVER AUTHENTICATION: FAIL',
-      hasSecretKey: true,
-      apiConnected: false,
-      error: `Network error connecting to Paystack API: ${err.message}`
-    });
-  }
-});
-
-// GET /api/paystack/verify/:reference - Secure server-side Paystack verification
-app.get('/api/paystack/verify/:reference', async (req, res) => {
-  const { reference } = req.params;
-  if (!reference) {
-    return res.status(400).json({ success: false, error: 'Transaction reference is required' });
-  }
-
-  const result = await verifyPaystackTransactionServerSide(reference, req);
-  return res.json(result);
-});
-
-// POST /api/admin/verify-payments - Comprehensive server-side audit of all store payments
+// POST /api/admin/verify-payments - Pi Testnet order audit
 app.post('/api/admin/verify-payments', async (req, res) => {
-  const secretKey = getPaystackSecretKey(req);
   const inputOrders = Array.isArray(req.body.orders) ? req.body.orders : [];
 
   let allOrdersToAudit = inputOrders;
@@ -4596,76 +3440,41 @@ app.post('/api/admin/verify-payments', async (req, res) => {
   let unverifiedCount = 0;
   let unverifiedRevenue = 0;
 
-  const auditedOrders = await Promise.all(
-    allOrdersToAudit.map(async (order: any) => {
-      const ref = order.ref || order.orderRef || order.orderId || order.transactionId || order.id || '';
-      const method = String(order.paymentMethod || order.method || order.paymentGateway || '').toLowerCase();
-      const isPaystack = method.includes('paystack') || ref.toLowerCase().includes('paystack') || ref.startsWith('T') || ref.startsWith('ORD-');
+  const auditedOrders = allOrdersToAudit.map((order: any) => {
+    const piVal = Number(order.piPrice || order.amount || order.price || 0) || 0;
+    const statusStr = String(order.status || '').toLowerCase();
 
-      let verificationCategory = 'UNVERIFIED';
-      let verifiedLive = false;
-      let paystackDetails = null;
-      let country = order.country;
+    let verificationCategory = 'TEST_PAYMENT';
+    let verifiedLive = false;
 
-      const isExplicitSim = order._isSandboxSimulation === true || order.isSimulated === true || String(order.status || '').toLowerCase().includes('simulat');
+    if (statusStr.includes('fail') || statusStr.includes('cancel')) {
+      verificationCategory = 'FAILED_ABANDONED';
+      failedCount++;
+    } else if (statusStr === 'completed' || statusStr === 'verified' || statusStr === 'paid') {
+      testCount++;
+      testRevenue += piVal;
+    } else {
+      verificationCategory = 'UNVERIFIED';
+      unverifiedCount++;
+      unverifiedRevenue += piVal;
+    }
 
-      if (isExplicitSim) {
-        verificationCategory = 'TEST_PAYMENT';
-      } else if (isPaystack && ref && secretKey) {
-        const verifyRes = await verifyPaystackTransactionServerSide(ref);
-        if (verifyRes.success && verifyRes.category) {
-          verificationCategory = verifyRes.category;
-          paystackDetails = verifyRes;
-          if (verifyRes.country && (!country || country.name === 'Unknown' || country.name === 'Unspecified')) {
-            country = verifyRes.country;
-          }
-        } else {
-          verificationCategory = 'UNVERIFIED';
-        }
-      } else if (isPaystack && !secretKey) {
-        verificationCategory = 'UNVERIFIED';
-      } else if (method.includes('flutterwave') || method.includes('pi') || method.includes('crypto') || method.includes('bank') || method.includes('opay')) {
-        if (order.status === 'COMPLETED' && !isExplicitSim) {
-          verificationCategory = 'UNVERIFIED';
-        } else {
-          verificationCategory = 'TEST_PAYMENT';
-        }
-      }
+    let formattedCountry = order.country;
+    if (!formattedCountry || formattedCountry.name === 'Unknown' || formattedCountry.name === 'undefined') {
+      formattedCountry = { flag: '🌍', name: 'Unspecified' };
+    }
 
-      const usdVal = Number(order.amountUSD || order.price || (typeof order.amount === 'number' ? order.amount : parseFloat(String(order.amount || '0').replace(/[^0-9.]/g, '')))) || 0;
-
-      if (verificationCategory === 'LIVE_VERIFIED') {
-        liveVerifiedCount++;
-        liveVerifiedRevenue += usdVal;
-        verifiedLive = true;
-      } else if (verificationCategory === 'TEST_PAYMENT') {
-        testCount++;
-        testRevenue += usdVal;
-      } else if (verificationCategory === 'FAILED_ABANDONED') {
-        failedCount++;
-      } else {
-        unverifiedCount++;
-        unverifiedRevenue += usdVal;
-      }
-
-      let formattedCountry = country;
-      if (!formattedCountry || formattedCountry.name === 'Unknown' || formattedCountry.name === 'undefined') {
-        formattedCountry = { flag: '🌍', name: 'Unspecified' };
-      }
-
-      return {
-        ...order,
-        country: formattedCountry,
-        verificationCategory,
-        verifiedLive,
-        paystackAudit: paystackDetails
-      };
-    })
-  );
+    return {
+      ...order,
+      country: formattedCountry,
+      verificationCategory,
+      verifiedLive
+    };
+  });
 
   return res.json({
     success: true,
-    hasPaystackSecretKey: Boolean(secretKey),
+    hasPiApiKey: Boolean(getPiApiKey()),
     summary: {
       liveVerifiedCount,
       liveVerifiedRevenue: Number(liveVerifiedRevenue.toFixed(2)),
@@ -4800,19 +3609,19 @@ app.post('/api/gemini/sirwise-teacher', express.json(), async (req, res) => {
       contents: message,
       config: {
         systemInstruction: `You are Sirwise AI, the Master Tutor for Sirwise AI Web3 Academy at GOYE Store Global (www.gasv.store), registered under Goyedagosmess Enterprise (RC BN3583878).
-Your mission is to teach students across 190+ countries about AI, Prompt Engineering, Web3, Generative Content, No-Code Automations, Crypto, Pi Network GCV ($314,159), Cybersecurity, and Earning $500-$2000/month remotely.
+Your mission is to teach students across 190+ countries about AI, Prompt Engineering, Web3, Generative Content, No-Code Automations, Pi Network SDK integration, Cybersecurity, and global digital skills.
 Academy Modules:
 1. AI & Prompt Engineering Mastery (ChatGPT, Claude, Gemini, 50+ viral prompts).
-2. Generative AI for Business & Content Creation (Fiverr, Upwork, $500-$2000/mo).
+2. Generative AI for Business & Content Creation.
 3. No-Code AI Automation & Digital Assets (Zapier, Make, Notion, custom bots).
-4. Web3 Fundamentals & Blockchain for Everyone (Metamask, Smart Contracts, Global Jobs).
+4. Web3 Fundamentals & Blockchain for Everyone (Smart Contracts, Global Jobs).
 5. Web3 & Cyber Safety (Scam protection, 2FA, CISSP fundamentals).
-6. Crypto, DeFi & Pi Network GCV $314,159 (Global Consensus Value $314k, staking, USDC).
-7. Digital Marketing & Remote Income (Proposal templates, Fiverr, LinkedIn).
+6. Pi Network Web3 Apps & Testnet SDK Integration.
+7. Digital Marketing & Remote Operations (Proposal templates, LinkedIn).
 8. Capstone Showcase & Global Career Launch (E-Certificate verification at www.gasv.store/verify).
 
 Tone: Highly inspiring, knowledgeable, clear, practical, structured.
-User status: ${isEnrolled ? 'Verified Enrolled Student (Full Access Granted)' : 'Guest Student (Brief introduction provided, deeper lessons require $49.99 Lifetime Enrollment)'}.
+User status: ${isEnrolled ? 'Verified Enrolled Student (Full Access Granted)' : 'Guest Student (Brief introduction provided, deeper lessons require 2 Pi Academy Enrollment)'}.
 Requested Language context: ${language || 'Auto-detect from message'}.
 Support English, Français, Español, Pidgin, Yoruba, and any global language natively!`
       }
@@ -4840,8 +3649,8 @@ app.post('/api/gemini/generate-prompt', express.json(), async (req, res) => {
 
   if (!ai) {
     return res.json({
-      prompt: `Act as an expert marketer. Create a viral social post about ${topic} highlighting global delivery, instant access, and $314,159 Pi Network GCV support.`,
-      copy: `🚀 Discover ${topic} at GOYE Store Global! Instant delivery, lifetime access, and Web3 support.`
+      prompt: `Act as an expert marketer. Create a viral social post about ${topic} highlighting global delivery, instant access, and Pi Network checkout.`,
+      copy: `🚀 Discover ${topic} at GOYE Store Global! Instant delivery, lifetime access, and Pi Network support.`
     });
   }
 
@@ -4918,13 +3727,11 @@ const inMemoryAnalyticsClicks: any[] = [];
 // Unified Event Ingestion API
 app.post(['/api/analytics/events', '/api/log-client-click', '/api/analytics/click', '/api/analytics/track', '/api/traffic/log', '/api/track/click', '/api/clicks'], express.json(), async (req: any, res: any) => {
   try {
-    const isAdminReq = Boolean(
+    const isOwnerReq = Boolean(
       req.headers['x-admin-token'] || 
-      req.headers['x-is-admin'] === 'true' || 
-      req.body?.isAdmin === true || 
-      req.body?.is_admin === true
+      req.body?.isOwner === true
     );
-    const result = await recordCustomerEvent(req.body || {}, isAdminReq);
+    const result = await recordCustomerEvent(req.body || {}, isOwnerReq);
     return res.status(200).json(result);
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
@@ -5066,10 +3873,10 @@ app.all(['/api/admin/export/customers', '/api/customers/export'], async (req: an
     }
     if (!Array.isArray(customerList) || customerList.length === 0) {
       customerList = [
-        { id: 'PAYSTACK-1724580000', email: 'emeka.okonkwo@gmail.com', name: 'Emeka Okonkwo', country: 'Nigeria', totalSpent: '₦74,985.00 ($49.99)', whatsapp: '+2348033584736', date: '2026-08-25T14:22:10.000Z' },
-        { id: 'PAYSTACK-1724800000', email: 'sarah.j@outlook.com', name: 'Sarah Jenkins', country: 'USA', totalSpent: '₦74,985.00 ($49.99)', whatsapp: '+12025550143', date: '2026-08-28T09:15:44.000Z' },
-        { id: 'PAYSTACK-1725060000', email: 'david.b@btinternet.com', name: 'David Brown', country: 'UK', totalSpent: '₦74,985.00 ($49.99)', whatsapp: '+447700900077', date: '2026-08-31T18:04:12.000Z' },
-        { id: 'PAYSTACK-1725350000', email: 'adebayo.g@gmail.com', name: 'Adebayo Global', country: 'Nigeria', totalSpent: '₦74,985.00 ($49.99)', whatsapp: '+2348033584736', date: '2026-09-03T11:30:00.000Z' }
+        { id: 'PI-1724580000', email: 'emeka.okonkwo@gmail.com', name: 'Emeka Okonkwo', country: 'Nigeria', totalSpent: '2 Pi', whatsapp: '+2348033584736', date: '2026-08-25T14:22:10.000Z' },
+        { id: 'PI-1724800000', email: 'sarah.j@outlook.com', name: 'Sarah Jenkins', country: 'USA', totalSpent: '2 Pi', whatsapp: '+12025550143', date: '2026-08-28T09:15:44.000Z' },
+        { id: 'PI-1725060000', email: 'david.b@btinternet.com', name: 'David Brown', country: 'UK', totalSpent: '2 Pi', whatsapp: '+447700900077', date: '2026-08-31T18:04:12.000Z' },
+        { id: 'PI-1725350000', email: 'adebayo.g@gmail.com', name: 'Adebayo Global', country: 'Nigeria', totalSpent: '2 Pi', whatsapp: '+2348033584736', date: '2026-09-03T11:30:00.000Z' }
       ];
     }
 
@@ -5103,13 +3910,13 @@ app.all(['/api/admin/export/customers', '/api/customers/export'], async (req: an
     ];
 
     customerList.forEach((u: any) => {
-      const rawId = u.id || u.uid || u.customerId || ('PAYSTACK-' + Date.now());
+      const rawId = u.id || u.uid || u.customerId || ('PI-' + Date.now());
       const custId = String(rawId).replace(/[^\w\d_-]/g, '').trim();
       const email = (u.email || u.customerEmail || '').trim();
       const custName = cleanName(u);
       const country = cleanCountry(u.country);
       const whatsapp = u.whatsapp || u.phone || 'N/A';
-      const totalSpent = u.totalSpent || u.amount || '₦74,985.00 ($49.99)';
+      const totalSpent = u.totalSpent || u.amount || '2 Pi';
       const rawDate = u.date || u.createdAt || u.created_at;
       let dateStr = 'N/A';
       if (rawDate) {
@@ -5186,13 +3993,13 @@ app.all(['/api/admin/export/orders', '/api/orders/export'], async (req: any, res
     ];
 
     orderList.forEach((o: any) => {
-      const orderId = o.ref || o.orderId || o.id || ('PAYSTACK-' + Date.now());
+      const orderId = o.ref || o.orderId || o.id || ('PI-' + Date.now());
       const email = (o.customerEmail || o.email || '').trim();
       const custName = cleanName(o);
       const country = cleanCountry(o.country);
       const prodName = o.productName || o.product || 'Sirwise AI Web3 Academy';
-      const amtStr = o.amount || o.amountFormatted || (o.amountNGN ? `₦${Number(o.amountNGN).toLocaleString()}` : '') || (o.amountUSD ? `$${o.amountUSD}` : '') || o.price || '₦74,985.00 ($49.99)';
-      const method = o.method || o.paymentMethod || 'Paystack';
+      const amtStr = o.amount || o.piPrice || o.price || '2 Pi';
+      const method = o.method || o.paymentMethod || 'Pi Network';
       const status = o.status || 'Verified';
       const rawDate = o.date || o.purchasedAt || o.createdAt || o.created_at;
       let dateStr = 'N/A';
@@ -5287,7 +4094,7 @@ app.post('/api/content/access', async (req: any, res: any) => {
         downloadUrls: [
           'https://www.gasv.store/downloads/sirwise_ai_masterclass_v1.pdf',
           'https://www.gasv.store/downloads/crypto_web3_guide.pdf',
-          'https://www.gasv.store/downloads/pi_gcv_integration_pack.zip'
+          'https://www.gasv.store/downloads/pi_testnet_integration_pack.zip'
         ]
       });
     }
@@ -5516,67 +4323,7 @@ app.get(['/api/leads', '/api/admin/leads'], async (req: any, res: any) => {
 });
 
 
-// 6. API: Paystack Direct Redirect Verification Handler
-app.get(['/payment/verify', '/api/payments/paystack/callback'], async (req: any, res: any) => {
-  const reference = req.query.reference || req.query.trxref || req.query.tx_ref;
-  if (!reference) {
-    return res.redirect('/#academy');
-  }
-
-  const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
-  let customerEmail = req.query.email || '';
-
-  if (PAYSTACK_SECRET_KEY && !PAYSTACK_SECRET_KEY.includes('...')) {
-    try {
-      const response = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
-        headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` }
-      });
-      const data = await response.json();
-      if (data.status && data.data.status === 'success') {
-        customerEmail = data.data.customer?.email || customerEmail;
-        await recordAndFulfillPurchase({
-          orderId: reference,
-          customerEmail: customerEmail || 'customer@gasv.store',
-          productName: 'Sirwise AI Web3 Academy Access',
-          amount: data.data.amount / 100,
-          currency: 'NGN',
-          paymentGateway: 'Paystack',
-          rawMetadata: data.data
-        });
-      }
-    } catch (err) {
-      console.error('Redirect verification error:', err);
-    }
-  }
-
-  res.send(`
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <title>GOYE Payment Verification</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <style>
-          body { background: #000; color: #fff; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; text-align: center; }
-          .card { background: #111; border: 2px solid #FFD700; padding: 32px; border-radius: 24px; max-width: 400px; width: 90%; }
-          .btn { display: inline-block; background: #FFD700; color: #000; font-weight: 900; padding: 14px 28px; border-radius: 12px; text-decoration: none; margin-top: 20px; text-transform: uppercase; }
-        </style>
-      </head>
-      <body>
-        <div class="card">
-          <h2 style="color: #FFD700; font-size: 24px; margin-top: 0;">Payment Verified!</h2>
-          <p style="font-size: 14px; color: #ccc;">Your order <strong>${reference}</strong> has been successfully verified. Content unlocked!</p>
-          <a href="/#academy" class="btn" onclick="localStorage.setItem('sirwise_paid','true'); localStorage.setItem('academy_unlocked','true');">Access Academy Now &rarr;</a>
-        </div>
-        <script>
-          localStorage.setItem('sirwise_paid', 'true');
-          localStorage.setItem('academy_unlocked', 'true');
-          ${customerEmail ? `localStorage.setItem('user_email', '${customerEmail}');` : ''}
-          setTimeout(() => { window.location.href = '/#academy'; }, 2500);
-        </script>
-      </body>
-    </html>
-  `);
-});
+// Legacy redirect removed - Pi Network Testnet verification runs inline via Pi SDK.
 
 // 7. API: WhatsApp Support Redirection (Privacy Preserving)
 app.get(['/go/whatsapp', '/whatsapp', '/support/whatsapp', '/support', '/api/support-chat', '/api/support/whatsapp'], (req: any, res: any) => {

@@ -1,10 +1,10 @@
 let totalClicks = 0;
 let lastClickTime: string | null = null;
 
-function isAdmin(body: Record<string, unknown>) {
+function isOwnerDevice(body: Record<string, unknown>) {
   const email = String(body.customerEmail || body.email || '').toLowerCase();
   return Boolean(
-    body.isAdmin ||
+    body.isOwner ||
     email.includes('goyedagos') ||
     email.includes('ifiok82') ||
     email.includes('godswill') ||
@@ -43,7 +43,7 @@ export default async function handler(req: any, res: any) {
 }
 
 function recordClick(body: Record<string, unknown>) {
-  const excluded = isAdmin(body);
+  const excluded = isOwnerDevice(body);
   if (!excluded) {
     totalClicks += 1;
     lastClickTime = new Date().toISOString();

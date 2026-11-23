@@ -19,7 +19,7 @@ export const PaymentDetailsModal: React.FC<PaymentDetailsModalProps> = ({
   const [verifying, setVerifying] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const activePiAddress = PI_WALLET_ADDRESS || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R';
+  const activePiAddress = PI_WALLET_ADDRESS;
   const piAmount = typeof amountUSD === 'number' && amountUSD > 0 ? amountUSD : 2;
 
   const handleVerify = async () => {
@@ -77,7 +77,7 @@ export const PaymentDetailsModal: React.FC<PaymentDetailsModalProps> = ({
         </p>
 
         <div style={{ background: '#161616', padding: '14px', borderRadius: '12px', border: '1px solid #282828', marginBottom: '16px', textAlign: 'left', fontSize: '12px', color: '#ccc' }}>
-          <p style={{ margin: '0 0 6px 0' }}><strong>Network:</strong> Pi Network Mainnet/Testnet</p>
+          <p style={{ margin: '0 0 6px 0' }}><strong>Network:</strong> Pi Network Testnet</p>
           <p style={{ margin: '0 0 6px 0', wordBreak: 'break-all' }}><strong>App Wallet:</strong> {activePiAddress}</p>
         </div>
 

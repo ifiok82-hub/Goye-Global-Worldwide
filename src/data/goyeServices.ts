@@ -164,7 +164,7 @@ export const GOYE_SERVICES: GoyeService[] = [
       'Custom AI assistant trained on your knowledge base',
       '24/7 immediate customer response system',
       'Lead qualification & contact capture',
-      'Website widget & floating chat trigger',
+      'Website assistant widget & instant lead trigger',
       'Multi-language response capability',
       'CRM & lead notification routing'
     ],

@@ -79,11 +79,8 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            console.log('LOCK CLICKED', product?.id || 'product');
-            alert('LOCK clicked - starting Pi payment');
             handlePiPay();
           }}
-          disabled={loading}
           style={{
             width: '100%',
             padding: '16px',
@@ -96,11 +93,11 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
             cursor: 'pointer',
             marginBottom: '12px',
             position: 'relative',
-            zIndex: 9999,
+            zIndex: 10,
             pointerEvents: 'auto'
           }}
         >
-          {loading ? 'Processing...' : `🔒 LOCK - ${piPrice} Pi`}
+          {loading ? 'Connecting to Pi...' : `🔒 LOCK - ${piPrice} Pi`}
         </button>
 
         <button

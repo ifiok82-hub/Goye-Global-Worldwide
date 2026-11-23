@@ -28,6 +28,7 @@ export default function App() {
   const env = getPaymentEnvironment();
   // Clear any stale payment IDs on page load and catch global JS errors
   useEffect(() => {
+    autoLoginWithPi();
     const onError = (e: ErrorEvent) => {
       console.error('APP ERROR', e.message);
     };
@@ -503,7 +504,7 @@ export default function App() {
                     type="button"
                     onClick={async () => {
                       if (!isPiEnvironment()) {
-                        showToast('Please open goyestoreuwg6251.pinet.com inside Pi Browser > Pi Apps > GOYE Store', 'info');
+                        showToast('Please open https://gasv.store inside Pi Browser (Testnet)', 'info');
                         return;
                       }
                       const res = await loginWithPi();

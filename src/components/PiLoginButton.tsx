@@ -24,7 +24,7 @@ export default function PiLoginButton() {
 
   const handleLogin = async () => {
     if (!isPiEnvironment()) {
-      alert('Please open goyestoreuwg6251.pinet.com inside Pi Browser > Pi Apps > GOYE Store');
+      alert('Please open https://gasv.store inside Pi Browser (Testnet)');
       return;
     }
     const verified = await loginWithPi({ silent: false });

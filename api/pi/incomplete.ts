@@ -15,15 +15,7 @@ export default async function handler(req: any, res: any) {
 
   const apiKey = (process.env.PI_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
 
-  console.log(
-    'INCOMPLETE HIT',
-    req.method,
-    req.body,
-    'KEY_EXISTS:',
-    !!apiKey,
-    'KEY_LENGTH:',
-    apiKey.length
-  );
+  console.log('INCOMPLETE HIT', req.method, req.body, 'KEY_EXISTS:', !!apiKey, 'KEY_LENGTH:', apiKey.length);
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
@@ -32,7 +24,9 @@ export default async function handler(req: any, res: any) {
   try {
     let body = req.body || {};
     if (typeof body === 'string') {
-      try { body = JSON.parse(body); } catch {}
+      try {
+        body = JSON.parse(body);
+      } catch {}
     }
 
     const payment = body.payment || body;
@@ -40,10 +34,7 @@ export default async function handler(req: any, res: any) {
     const txid = payment.transaction?.txid || payment.txid;
 
     if (!apiKey) {
-      return res.status(500).json({ error: 'PI_API_KEY missing - check Vercel Env' });
-    }
-    if (apiKey.startsWith('sk_live_')) {
-      return res.status(400).json({ error: 'KEY MISMATCH: Live key in Testnet mode - use sk_test_ from SAME Pi App' });
+      return res.status(500).json({ error: 'PI_API_KEY missing in server environment' });
     }
 
     let action = 'none';
@@ -53,22 +44,21 @@ export default async function handler(req: any, res: any) {
         const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
           method: 'POST',
           headers: {
-            'Authorization': `Key ${apiKey}`,
-            'Content-Type': 'application/json'
+            Authorization: `Key ${apiKey}`,
+            'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ txid })
+          body: JSON.stringify({ txid }),
         });
         console.log('Incomplete complete status:', paymentId, r.status);
       } else if (!payment.status?.developer_approved) {
         action = 'cancel';
-        // Cancel stale unapproved incomplete payments so user can start fresh
         const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
           method: 'POST',
           headers: {
-            'Authorization': `Key ${apiKey}`,
-            'Content-Type': 'application/json'
+            Authorization: `Key ${apiKey}`,
+            'Content-Type': 'application/json',
           },
-          body: JSON.stringify({})
+          body: JSON.stringify({}),
         });
         console.log('Incomplete cancel status:', paymentId, r.status);
       }

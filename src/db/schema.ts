@@ -183,6 +183,6 @@ export const analyticsClicks = pgTable('analytics_clicks', {
   target: text('target'),
   customerName: text('customer_name'),
   customerEmail: text('customer_email'),
-  isAdmin: boolean('is_admin').default(false),
+  isOwner: boolean('is_owner').default(false),
   createdAt: timestamp('created_at').defaultNow(),
 });

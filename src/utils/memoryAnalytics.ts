@@ -13,15 +13,15 @@ export function getAnalyticsState() {
 
 export function recordClick(body: any = {}) {
   const email = (body.customerEmail || body.email || '').toLowerCase();
-  const isAdmin = Boolean(
-    body.isAdmin ||
+  const isOwner = Boolean(
+    body.isOwner ||
     email.includes('goyedagos') ||
     email.includes('ifiok82') ||
     email.includes('godswill') ||
     email.includes('goye@gasv.store')
   );
 
-  if (!isAdmin) {
+  if (!isOwner) {
     globalClicks += 1;
     lastClickTimestamp = new Date().toISOString();
   }
@@ -30,6 +30,6 @@ export function recordClick(body: any = {}) {
     success: true,
     totalClicks: globalClicks,
     count: globalClicks,
-    excluded: isAdmin
+    excluded: isOwner
   };
 }

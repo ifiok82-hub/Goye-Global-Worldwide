@@ -109,15 +109,12 @@ export const UnifiedCheckoutModal: React.FC<UnifiedCheckoutModalProps> = ({
         {/* Action Button */}
         <button
           type="button"
-          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer' }}
+          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            console.log('LOCK CLICKED', product?.id || 'product');
-            alert('LOCK clicked - starting Pi payment');
             handlePiPayment();
           }}
-          disabled={loading}
           className="w-full py-4 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20 active:scale-95 transition cursor-pointer"
         >
           {loading ? 'Connecting to Pi...' : `🔒 LOCK - ${piPrice} Pi`}

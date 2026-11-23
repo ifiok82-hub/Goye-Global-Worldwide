@@ -11,12 +11,7 @@ export default async function handler(req: any, res: any) {
   }
 
   if (!apiKey) {
-    return res.status(500).json({ error: 'PI_API_KEY missing - check Vercel Env' });
-  }
-  if (apiKey.startsWith('sk_live_')) {
-    return res.status(400).json({
-      error: 'KEY MISMATCH: Live key in Testnet mode - use sk_test_ from SAME Pi App',
-    });
+    return res.status(500).json({ error: 'PI_API_KEY missing in server environment' });
   }
 
   try {
@@ -29,43 +24,29 @@ export default async function handler(req: any, res: any) {
 
     const paymentId = body.paymentId || body.payment_id || body.id;
     const txid = body.txid || body.txId || body.transactionId;
-    console.log('COMPLETE HIT', paymentId, txid, {
-      hasKey: !!apiKey,
-      keyPrefix: apiKey.slice(0, 7),
-      keyLength: apiKey.length,
-    });
 
     if (!paymentId || !txid) {
       return res.status(400).json({ error: 'Missing paymentId or txid' });
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5500);
-    let r: Response;
-    let text = '';
-    try {
-      r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Key ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ txid }),
-        signal: controller.signal,
-      });
-      text = await r.text().catch(() => '');
-    } finally {
-      clearTimeout(timer);
-    }
+    const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Key ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ txid }),
+    });
 
+    console.log('COMPLETE', paymentId, txid, r.status);
+
+    const text = await r.text().catch(() => '');
     let data: any = {};
     try {
       data = text ? JSON.parse(text) : {};
     } catch {
       data = { raw: text };
     }
-
-    console.log('COMPLETE PI RESPONSE', paymentId, txid, r.status, data);
 
     if (!r.ok) {
       return res.status(r.status).json({

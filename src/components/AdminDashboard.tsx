@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CreditCard, Users, ShoppingCart, Package, DollarSign, Settings, Download, Edit, Trash2, CheckCircle, XCircle, Activity, Globe, Eye, UserPlus, RefreshCw, Mail, ShieldCheck, AlertTriangle, Key, LogOut } from 'lucide-react';
 import { ALL_PRODUCTS } from '../data';
-import { SEED_CUSTOMERS, SEED_ORDERS, isAdminClick } from '../utils/analytics';
+import { SEED_CUSTOMERS, SEED_ORDERS, isOwnerClick } from '../utils/analytics';
 import { safeParse, safeGetNumber, safeFormatDate, safeFormatDateTime } from '../utils/safeParse';
 import AdminSettings from './AdminSettings';
 import GoyeCustomerIntelligence from './GoyeCustomerIntelligence';
@@ -33,80 +33,15 @@ export default function AdminDashboard({
     unverifiedCount: 0,
     unverifiedRevenue: 0,
     totalRecordsAudited: 0,
-    hasPiDirectSecretKey: true
   });
   const [isAuditing, setIsAuditing] = useState(false);
 
-  
-  // Secret Key Configuration Modal State
-  const [showKeyModal, setShowKeyModal] = useState(false);
-  const [inputSecretKey, setInputSecretKey] = useState('');
-  const [isSavingKey, setIsSavingKey] = useState(false);
-  const [keySaveError, setKeySaveError] = useState<string | null>(null);
-
-  const handleSaveSecretKey = async () => {
-    const keyToSave = inputSecretKey.trim();
-    if (!keyToSave) {
-      setKeySaveError('Please enter a PiDirect Secret Key starting with sk_live_ or sk_test_');
-      return;
-    }
-    if (!keyToSave.startsWith('sk_live_') && !keyToSave.startsWith('sk_test_')) {
-      setKeySaveError('Secret key must start with sk_live_ or sk_test_');
-      return;
-    }
-
-    setIsSavingKey(true);
-    setKeySaveError(null);
-
-    // Save key locally for session persistence
-    try {
-      localStorage.setItem('piDirect_admin_sk', keyToSave);
-    } catch (e) {}
-
-    try {
-      const res = await fetch('/api/admin/save-secret-key', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'x-piDirect-secret-key': keyToSave
-        },
-        body: JSON.stringify({
-          secretKey: keyToSave
-        })
-      });
-
-      const responseText = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(responseText);
-      } catch (e) {
-        data = { success: true };
-      }
-
-      if (data && data.error && !data.success) {
-        setKeySaveError(data.error);
-        setIsSavingKey(false);
-        return;
-      }
-    } catch (err: any) {
-      console.warn('Save secret key network notice:', err);
-    } finally {
-      setIsSavingKey(false);
-    }
-
-    showToast('✅ Server Secret Key configured successfully!');
-    setShowKeyModal(false);
-    setInputSecretKey('');
-    await auditPayments(undefined, keyToSave);
-  };
-  
   const [pageViews, setPageViews] = useState<any[]>([]); // Traffic log
   const [totalClicks, setTotalClicks] = useState(0);
   const [leadSubmissions, setLeadSubmissions] = useState(0);
-  
+
   const [payouts, setPayouts] = useState<any[]>([]);
-  
+
   const [products, setProducts] = useState(() => {
     const custom = safeParse('CUSTOM_PRODUCTS', []);
     const map = new Map();
@@ -118,26 +53,12 @@ export default function AdminDashboard({
       ...p,
       status: p.status || 'ACTIVE',
       visible: true,
-      price: (!p.price || Number(p.price) <= 0) ? 1.00 : Number(p.price),
+      price: (!p.price || Number(p.price) <= 0) ? 1 : Number(p.price),
       downloadUrl: p.downloadUrl || p.filePath || 'https://www.gasv.store/support'
     }));
   });
-  
-  const [editingProduct, setEditingProduct] = useState<any>(null);
-  
-  const [paymentConfig, setPaymentConfig] = useState({
-    piDirect: localStorage.getItem('piDirect_public_key') || '',
-    piDirectSecret: localStorage.getItem('piDirect_secret_key') || localStorage.getItem('piDirect_admin_sk') || '',
-    piGateway: localStorage.getItem('piGateway_public_key') || '',
-    piGatewaySecret: localStorage.getItem('piGateway_secret_key') || '',
-    piMainnet: localStorage.getItem('pi_mainnet_wallet') || localStorage.getItem('PI_MAINNET_WALLET_ADDRESS') || '',
-    piTestnet: localStorage.getItem('pi_testnet_wallet') || localStorage.getItem('PI_TESTNET_WALLET_ADDRESS') || '',
-    piSandboxMode: localStorage.getItem('PI_SANDBOX_MODE') || localStorage.getItem('PI_SANDBOX') || 'true',
-    pi: localStorage.getItem('pi_wallet') || localStorage.getItem('PI_WALLET_ADDRESS') || ''
-  });
 
-  const [showPiDirectSecret, setShowPiDirectSecret] = useState(false);
-  const [showPiGatewaySecret, setShowPiGatewaySecret] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<any>(null);
   const [isSavingGateways, setIsSavingGateways] = useState(false);
   
   const [settings, setSettings] = useState({
@@ -150,59 +71,7 @@ export default function AdminDashboard({
     localStorage.getItem('excludeAdminClicks') === 'true' || localStorage.getItem('exclude_my_clicks') !== 'false'
   );
 
-  // Pi Network Management State
-  const [piCustomerPaymentEnabled, setPiCustomerPaymentEnabled] = useState(
-    localStorage.getItem('PI_CUSTOMER_PAYMENT_ENABLED') === 'true'
-  );
   const [showPiDiagnosticsModal, setShowPiDiagnosticsModal] = useState(false);
-  const [isAuditingDb, setIsAuditingDb] = useState(false);
-  const [auditDbResult, setAuditDbResult] = useState<any>(null);
-
-  const handleTogglePiCustomerPayments = async (enable: boolean) => {
-    setPiCustomerPaymentEnabled(enable);
-    localStorage.setItem('PI_CUSTOMER_PAYMENT_ENABLED', enable ? 'true' : 'false');
-    localStorage.setItem('ENABLE_PI_PAYMENT', enable ? 'true' : 'false');
-    localStorage.setItem('enable_pi', enable ? 'true' : 'false');
-    
-    const activeToken = localStorage.getItem('admin_token') || 'admin_session';
-    await fetch('/api/admin/toggle-pi-customer-payments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-token': activeToken,
-        'Authorization': `Bearer ${activeToken}`
-      },
-      body: JSON.stringify({ enabled: enable })
-    }).catch(() => {});
-
-    if (enable) {
-      showToast('⚠️ Customer Pi Payments ENABLED. Make sure Pi Network configuration is active.', 'success');
-    } else {
-      showToast('✅ Customer Pi Payments DISABLED. Pi options are hidden from checkout.');
-    }
-  };
-
-  const handleAuditDbForTestnet = async () => {
-    setIsAuditingDb(true);
-    try {
-      const activeToken = localStorage.getItem('admin_token') || 'admin_session';
-      const res = await fetch('/api/admin/audit-pi-testnet', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': activeToken,
-          'Authorization': `Bearer ${activeToken}`
-        }
-      });
-      const data = await res.json();
-      setAuditDbResult(data);
-      showToast(`✅ Database Audit Complete! Audited: ${data.auditedCount || 0}, Re-tagged: ${data.retaggedCount || 0}`, 'success');
-    } catch (e: any) {
-      showToast('Audit failed: ' + (e?.message || 'Server error'), 'error');
-    } finally {
-      setIsAuditingDb(false);
-    }
-  };
 
   // Leads & Clicks Tracking State
   const [leadsList, setLeadsList] = useState<any[]>([]);
@@ -344,28 +213,19 @@ export default function AdminDashboard({
     return mergedList;
   };
 
-  const auditPayments = async (ordersList?: any[], overrideKey?: string) => {
+  const auditPayments = async (ordersList?: any[]) => {
     setIsAuditing(true);
     try {
       const listToAudit = Array.isArray(ordersList) && ordersList.length > 0 ? ordersList : orders;
-      const sk = overrideKey || localStorage.getItem('piDirect_admin_sk') || '';
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (sk) {
-        headers['x-piDirect-secret-key'] = sk;
-      }
-
       const res = await fetch('/api/admin/verify-payments', {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orders: listToAudit })
       });
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.summary) {
-          setAuditSummary({
-            ...data.summary,
-            hasPiDirectSecretKey: Boolean(data.hasPiDirectSecretKey || data.summary.hasPiDirectSecretKey || sk)
-          });
+          setAuditSummary(data.summary);
           if (Array.isArray(data.auditedOrders) && data.auditedOrders.length > 0) {
             setOrders(data.auditedOrders);
           }
@@ -411,7 +271,7 @@ export default function AdminDashboard({
           const name = u.name || u.pupilName || u.customer || '';
           const e = (u.email || u.customerEmail || u.customer || '').toLowerCase();
           if (e.includes('ifiok82') || e.includes('godswill') || e.includes('null') || e === 'goye@gasv.store') return false;
-          return !isAdminClick(name, e);
+          return !isOwnerClick(name, e);
         })
       : allUsers;
 
@@ -420,18 +280,17 @@ export default function AdminDashboard({
           const name = o.customer || o.name || o.customerName || '';
           const e = (o.email || o.customerEmail || o.customer || '').toLowerCase();
           if (e.includes('ifiok82') || e.includes('godswill') || e.includes('null') || e === 'goye@gasv.store') return false;
-          return !isAdminClick(name, e);
+          return !isOwnerClick(name, e);
         })
       : allOrders;
 
     const realLeads = excludeOn
-      ? allLeads.filter((l: any) => !isAdminClick(l.name, l.email))
+      ? allLeads.filter((l: any) => !isOwnerClick(l.name, l.email))
       : allLeads;
 
     const freeLeads = Math.max(dbLeadCount, realLeads.length, capturedLeads.length, realUsers.length);
     const paid = verifiedOrders.length || realOrders.length;
     const rate = freeLeads > 0 ? ((paid / freeLeads) * 100).toFixed(1) : '0.0';
-    const revenue = (paid * 49.99).toFixed(2);
 
     setUsers(realUsers);
     setOrders(realOrders);
@@ -439,10 +298,10 @@ export default function AdminDashboard({
 
     const textEl = document.getElementById('conversionStats');
     if (textEl) {
-      textEl.innerHTML = `Free Leads: ${freeLeads} | Paid Orders: ${paid} | Conversion Rate: ${rate}% — Goal: 10% = 11 sales $549.89`;
+      textEl.innerHTML = `Free Leads: ${freeLeads} | Paid Orders: ${paid} | Conversion Rate: ${rate}%`;
     }
 
-    showToast(`🔄 Refreshed!\nFree Leads: ${freeLeads} | Paid Orders: ${paid} | Conversion: ${rate}% | Revenue: $${revenue}`);
+    showToast(`🔄 Refreshed! Free Leads: ${freeLeads} | Paid Orders: ${paid} | Conversion: ${rate}%`);
   };
 
   const loadLocalData = () => {
@@ -455,7 +314,7 @@ export default function AdminDashboard({
       const name = u.name || u.pupilName || u.customer || '';
       const e = (u.email || u.customerEmail || u.customer || '').toLowerCase();
       if (e.includes('ifiok82') || e.includes('godswill') || e.includes('null') || e === 'goye@gasv.store') return false;
-      if (excludeOn && isAdminClick(name, e)) return false;
+      if (excludeOn && isOwnerClick(name, e)) return false;
       return true;
     });
     setUsers(cleanUsers);
@@ -466,7 +325,7 @@ export default function AdminDashboard({
       const name = o.customer || o.name || o.customerName || '';
       const e = (o.email || o.customerEmail || o.customer || '').toLowerCase();
       if (e.includes('ifiok82') || e.includes('godswill') || e.includes('null') || e === 'goye@gasv.store') return false;
-      if (excludeOn && isAdminClick(name, e)) return false;
+      if (excludeOn && isOwnerClick(name, e)) return false;
       return true;
     });
     setOrders(cleanOrders);
@@ -495,7 +354,7 @@ export default function AdminDashboard({
     }
 
     if (excludeOn) {
-      logs = logs.filter((entry: any) => !isAdminClick(entry.customer_name || entry.customer || entry.name, entry.email) && entry.excluded !== 'EXCLUDED' && entry.isAdmin !== true);
+      logs = logs.filter((entry: any) => !isOwnerClick(entry.customer_name || entry.customer || entry.name, entry.email) && entry.excluded !== 'EXCLUDED' && entry.isOwner !== true);
     }
     setPageViews(logs);
 
@@ -535,7 +394,7 @@ export default function AdminDashboard({
     try {
       localStorage.removeItem('PI_API_KEY');
       localStorage.removeItem('pi_api_key');
-      localStorage.setItem('isAdmin', 'true');
+      localStorage.setItem('goye_owner_session', 'true');
       localStorage.setItem('excludeAdminClicks', 'true');
       localStorage.setItem('exclude_my_clicks', 'true');
     } catch (e) {}
@@ -616,81 +475,10 @@ export default function AdminDashboard({
   const savePaymentConfig = async () => {
     setIsSavingGateways(true);
     try {
-      localStorage.setItem('PAYMENT_CONFIG', JSON.stringify(paymentConfig));
-      localStorage.setItem('piDirect_public_key', paymentConfig.piDirect.trim());
-      localStorage.setItem('piDirect_secret_key', paymentConfig.piDirectSecret.trim());
-      localStorage.setItem('piDirect_admin_sk', paymentConfig.piDirectSecret.trim());
-      localStorage.setItem('piGateway_public_key', paymentConfig.piGateway.trim());
-      localStorage.setItem('piGateway_secret_key', paymentConfig.piGatewaySecret.trim());
-      localStorage.setItem('pi_mainnet_wallet', paymentConfig.piMainnet.trim());
-      localStorage.setItem('PI_MAINNET_WALLET_ADDRESS', paymentConfig.piMainnet.trim());
-      localStorage.setItem('pi_testnet_wallet', paymentConfig.piTestnet.trim());
-      localStorage.setItem('PI_TESTNET_WALLET_ADDRESS', paymentConfig.piTestnet.trim());
-      localStorage.setItem('PI_SANDBOX_MODE', paymentConfig.piSandboxMode);
-      localStorage.setItem('PI_SANDBOX', paymentConfig.piSandboxMode);
-      localStorage.setItem('pi_sandbox', paymentConfig.piSandboxMode);
-      try {
-        localStorage.removeItem('pi_api_key');
-        localStorage.removeItem('PI_API_KEY');
-      } catch {}
-      
-      const isSandbox = paymentConfig.piSandboxMode !== 'false';
-      const activePiWallet = isSandbox 
-        ? (paymentConfig.piTestnet.trim() || paymentConfig.piMainnet.trim() || paymentConfig.pi.trim())
-        : (paymentConfig.piMainnet.trim() || paymentConfig.piTestnet.trim() || paymentConfig.pi.trim());
-        
-      localStorage.setItem('pi_wallet', activePiWallet);
-      localStorage.setItem('PI_WALLET_ADDRESS', activePiWallet);
-
-      await fetch('/api/admin/save-gateway-keys', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-piDirect-secret-key': paymentConfig.piDirectSecret.trim(),
-          'x-piGateway-secret-key': paymentConfig.piGatewaySecret.trim()
-        },
-        body: JSON.stringify({
-          piDirectPublicKey: paymentConfig.piDirect.trim(),
-          piDirectSecretKey: paymentConfig.piDirectSecret.trim(),
-          piGatewayPublicKey: paymentConfig.piGateway.trim(),
-          piGatewaySecretKey: paymentConfig.piGatewaySecret.trim(),
-          piMainnetWallet: paymentConfig.piMainnet.trim(),
-          piTestnetWallet: paymentConfig.piTestnet.trim(),
-          piCustomerPaymentEnabled,
-          piSandboxMode: paymentConfig.piSandboxMode,
-          piSandbox: paymentConfig.piSandboxMode,
-          piWallet: activePiWallet
-        })
-      }).catch(e => {});
-
-      const activeToken = localStorage.getItem('admin_token') || 'admin_session';
-      await fetch('/api/admin/settings', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': activeToken,
-          'Authorization': `Bearer ${activeToken}`
-        },
-        body: JSON.stringify({
-          piDirect: paymentConfig.piDirect.trim(),
-          piDirect_secret: paymentConfig.piDirectSecret.trim(),
-          piGateway: paymentConfig.piGateway.trim(),
-          piGateway_secret: paymentConfig.piGatewaySecret.trim(),
-          pi_mainnet_wallet: paymentConfig.piMainnet.trim(),
-          pi_testnet_wallet: paymentConfig.piTestnet.trim(),
-          pi_sandbox_mode: paymentConfig.piSandboxMode,
-          pi_sandbox: paymentConfig.piSandboxMode,
-          pi_wallet: activePiWallet
-        })
-      }).catch(e => {});
-
-      showToast('✅ Payment Public & Secret Gateway Keys Activated!');
-      if (paymentConfig.piDirectSecret) {
-        await auditPayments(undefined, paymentConfig.piDirectSecret.trim());
-      }
-    } catch (e) {
-      console.warn('Save payment config error:', e);
-      showToast('⚠️ Payment keys saved locally!');
+      localStorage.setItem('PI_SANDBOX_MODE', 'true');
+      localStorage.setItem('PI_SANDBOX', 'true');
+      localStorage.setItem('pi_sandbox', 'true');
+      showToast('✅ Pi Testnet Mode Active!');
     } finally {
       setIsSavingGateways(false);
     }
@@ -780,9 +568,9 @@ export default function AdminDashboard({
       const customerEmail = (o.customerEmail || o.email || '').trim();
       const customerName = cleanName(o);
       const countryName = cleanCountry(o.country);
-      const amtStr = o.amount || o.amountFormatted || (o.amountNGN ? `Pi ${Number(o.amountNGN).toLocaleString()}` : '') || (o.amountUSD ? `$${o.amountUSD}` : '') || o.price || '2 Pi (2 Pi)';
+      const amtStr = o.amount || o.amountFormatted || (o.piPrice ? `${o.piPrice} Pi` : '') || o.price || '2 Pi';
 
-      rows.push(`"${o.ref || o.orderId || o.id || ''}","${customerEmail}","${customerName}","${countryName}","${o.productName || o.product || 'Sirwise AI Web3 Academy'}","${amtStr}","${o.method || o.paymentMethod || 'PiDirect'}","${statusStr}","${dateStr}"`);
+      rows.push(`"${o.ref || o.orderId || o.id || ''}","${customerEmail}","${customerName}","${countryName}","${o.productName || o.product || 'Sirwise AI Web3 Academy'}","${amtStr}","${o.method || o.paymentMethod || 'Pi Testnet'}","${statusStr}","${dateStr}"`);
     });
 
     const bomBytes = new Uint8Array([0xEF, 0xBB, 0xBF]);
@@ -889,7 +677,7 @@ export default function AdminDashboard({
   // Breakdown by Product (for verified live orders)
   const breakdownByProduct = verifiedOrders.reduce((acc, o) => {
     const name = o.productName || 'General Store Item';
-    const val = Number(o.amountUSD || o.price || o.amount) || 0;
+    const val = Number(o.piPrice || o.price || o.amount) || 0;
     acc[name] = (acc[name] || 0) + val;
     return acc;
   }, {} as Record<string, number>);
@@ -898,7 +686,7 @@ export default function AdminDashboard({
   const breakdownByCountry = verifiedOrders.reduce((acc, o) => {
     if (o.country) {
       const key = safeCountryStr(o.country);
-      const val = Number(o.amountUSD || o.price || o.amount) || 0;
+      const val = Number(o.piPrice || o.price || o.amount) || 0;
       acc[key] = (acc[key] || 0) + val;
     }
     return acc;
@@ -958,7 +746,7 @@ export default function AdminDashboard({
   ];
 
   const handleAdminLogout = () => {
-    localStorage.removeItem('isAdmin');
+    localStorage.removeItem('goye_owner_session');
     localStorage.removeItem('admin_token');
     if (onClose) {
       onClose();
@@ -990,7 +778,7 @@ export default function AdminDashboard({
             className="flex items-center gap-2 bg-[#111] hover:bg-white/10 text-[#FFD700] border border-[#FFD700]/40 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer"
           >
             <RefreshCw size={16} className={(isLoadingOrders || isAuditing) ? 'animate-spin' : ''} />
-            {isLoadingOrders || isAuditing ? 'Auditing PiDirect...' : 'Sync Live Orders'}
+            {isLoadingOrders || isAuditing ? 'Syncing...' : 'Sync Live Orders'}
           </button>
           <button
             onClick={handleAdminLogout}
@@ -1033,42 +821,31 @@ export default function AdminDashboard({
 
       {activeTab === 'analytics' && (
         <div className="space-y-6 animate-in fade-in">
-          {/* URGENT PAYMENT VERIFICATION AUDIT PANEL */}
           <div className="bg-[#111] border border-[#FFD700]/30 rounded-2xl p-5 shadow-2xl relative overflow-hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-[#222]">
               <div>
                 <h3 className="text-white font-black text-base flex items-center gap-2">
                   <ShieldCheck className="text-[#10B981]" size={20} />
-                  PiDirect Server-Side Direct Verification Audit
+                  Pi Network Testnet Verification Summary
                 </h3>
                 <p className="text-gray-400 text-xs mt-0.5">
-                  Live verification status directly through PiDirect API (Secret Key server-side only).
+                  PI_API_KEY is read strictly from server environment variables.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider ${auditSummary.hasPiDirectSecretKey ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/40' : 'bg-amber-950 text-amber-400 border border-amber-800/40'}`}>
-                  {auditSummary.hasPiDirectSecretKey ? '🔒 SERVER SECRET KEY: CONFIGURED' : '⚠️ SERVER SECRET KEY: NOT CONFIGURED'}
-                </span>
-                <button
-                  onClick={() => setShowKeyModal(true)}
-                  className="flex items-center gap-1 text-xs text-[#FFD700] bg-black border border-[#FFD700]/50 hover:bg-[#FFD700]/15 px-2.5 py-1.5 rounded-lg font-bold transition"
-                >
-                  🔑 {auditSummary.hasPiDirectSecretKey ? 'Update Key' : 'Configure Key'}
-                </button>
                 <button 
                   onClick={() => auditPayments()} 
                   disabled={isAuditing}
                   className="flex items-center gap-1.5 text-xs text-black bg-[#FFD700] hover:bg-yellow-400 px-3 py-1.5 rounded-lg font-bold transition disabled:opacity-50"
                 >
                   <RefreshCw size={13} className={isAuditing ? 'animate-spin' : ''} />
-                  {isAuditing ? 'Verifying PiDirect...' : 'Re-verify All Transactions'}
+                  {isAuditing ? 'Checking...' : 'Refresh Status'}
                 </button>
               </div>
             </div>
 
-            {/* Pi Network API Status Badge */}
             <div style={{ marginTop: '10px', padding: '10px', background: '#0a0a0a', borderRadius: '12px', border: '1px solid #333' }}>
-              <div style={{ color: '#888', fontSize: '11px' }}>PI NETWORK API</div>
+              <div style={{ color: '#888', fontSize: '11px' }}>PI NETWORK API (TESTNET)</div>
               <div id="piApiStatus" style={{ color: '#FFAA00', fontSize: '12px', fontWeight: 'bold' }}>
                 Checking Pi API Key...
               </div>
@@ -1077,93 +854,39 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            {/* Secret Key Configuration Modal */}
-            {showKeyModal && (
-              <div className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-                <div className="bg-[#111] border border-[#FFD700]/50 rounded-2xl p-6 max-w-md w-full shadow-2xl relative">
-                  <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#222]">
-                    <h3 className="text-base font-black text-white flex items-center gap-2">
-                      <ShieldCheck size={20} className="text-[#FFD700]" /> Configure PiDirect Secret Key
-                    </h3>
-                    <button onClick={() => setShowKeyModal(false)} className="text-gray-400 hover:text-white font-bold p-1">✕</button>
-                  </div>
-
-                  <p className="text-xs text-gray-300 leading-relaxed mb-4">
-                    Enter your PiDirect Secret Key (<code className="text-[#FFD700] bg-black px-1 py-0.5 rounded">sk_live_...</code> or <code className="text-[#FFD700] bg-black px-1 py-0.5 rounded">sk_test_...</code>). It will be saved securely on the server-side only (<code className="text-gray-400">.server-config.json</code>) and never exposed to client browsers or public storage.
-                  </p>
-
-                  {keySaveError && (
-                    <div className="mb-4 bg-red-950/80 border border-red-500/50 text-red-200 text-xs p-3 rounded-xl font-bold flex items-center gap-2">
-                      <AlertTriangle size={16} className="shrink-0 text-red-400" /> {keySaveError}
-                    </div>
-                  )}
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-[11px] font-bold text-gray-300 uppercase mb-1.5">PiDirect Secret Key</label>
-                      <input
-                        type="password"
-                        placeholder="sk_live_xxxxxxxxxxxxxxxxxxxxxxxx"
-                        value={inputSecretKey}
-                        onChange={e => setInputSecretKey(e.target.value)}
-                        className="w-full bg-black border border-[#333] focus:border-[#FFD700] text-white px-3.5 py-2.5 rounded-xl font-mono text-xs outline-none transition"
-                      />
-                    </div>
-
-                    <div className="flex gap-3 pt-2">
-                      <button
-                        onClick={() => setShowKeyModal(false)}
-                        className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-bold text-xs py-2.5 rounded-xl transition"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        onClick={handleSaveSecretKey}
-                        disabled={isSavingKey}
-                        className="flex-1 bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs py-2.5 rounded-xl transition flex items-center justify-center gap-1.5 disabled:opacity-50"
-                      >
-                        {isSavingKey ? <RefreshCw size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-                        {isSavingKey ? 'Saving Key...' : 'Save & Activate Key'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
               <div className="bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-3.5">
                 <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider mb-1 flex items-center gap-1">
-                  <CheckCircle size={12} /> LIVE VERIFIED PAYMENTS
+                  <CheckCircle size={12} /> COMPLETED PAYMENTS
                 </div>
                 <div className="text-2xl font-black text-emerald-400">{auditSummary.liveVerifiedCount}</div>
-                <div className="text-xs text-emerald-300 font-bold mt-1">${auditSummary.liveVerifiedRevenue.toFixed(2)} USD</div>
+                <div className="text-xs text-emerald-300 font-bold mt-1">{auditSummary.liveVerifiedRevenue.toFixed(2)} Pi</div>
               </div>
 
               <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-3.5">
                 <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1 flex items-center justify-between">
-                  <span>TEST / DEMO DATA</span>
-                  <span className="bg-amber-500/20 text-amber-300 text-[9px] px-1.5 py-0.5 rounded font-black">TEST</span>
+                  <span>TESTNET PAYMENTS</span>
+                  <span className="bg-amber-500/20 text-amber-300 text-[9px] px-1.5 py-0.5 rounded font-black">TESTNET</span>
                 </div>
                 <div className="text-2xl font-black text-amber-300">{auditSummary.testCount}</div>
-                <div className="text-xs text-amber-400/80 mt-1">${auditSummary.testRevenue.toFixed(2)} USD (EXCLUDED)</div>
+                <div className="text-xs text-amber-400/80 mt-1">{auditSummary.testRevenue.toFixed(2)} Pi</div>
               </div>
 
               <div className="bg-red-950/30 border border-red-500/40 rounded-xl p-3.5">
                 <div className="text-[10px] font-bold text-red-400 uppercase tracking-wider mb-1 flex items-center gap-1">
-                  <XCircle size={12} /> FAILED / ABANDONED
+                  <XCircle size={12} /> FAILED / CANCELLED
                 </div>
                 <div className="text-2xl font-black text-red-400">{auditSummary.failedCount}</div>
-                <div className="text-xs text-red-400/70 mt-1">0.00 USD</div>
+                <div className="text-xs text-red-400/70 mt-1">0.00 Pi</div>
               </div>
 
               <div className="bg-gray-900 border border-gray-700 rounded-xl p-3.5">
                 <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 flex items-center justify-between">
-                  <span>UNVERIFIED RECORDS</span>
-                  <span className="bg-gray-800 text-gray-400 text-[9px] px-1.5 py-0.5 rounded font-mono">UNCONFIRMED</span>
+                  <span>PENDING RECORDS</span>
+                  <span className="bg-gray-800 text-gray-400 text-[9px] px-1.5 py-0.5 rounded font-mono">PENDING</span>
                 </div>
                 <div className="text-2xl font-black text-gray-300">{auditSummary.unverifiedCount}</div>
-                <div className="text-xs text-gray-400 mt-1">${auditSummary.unverifiedRevenue.toFixed(2)} USD (EXCLUDED)</div>
+                <div className="text-xs text-gray-400 mt-1">{auditSummary.unverifiedRevenue.toFixed(2)} Pi</div>
               </div>
             </div>
           </div>
@@ -1175,7 +898,7 @@ export default function AdminDashboard({
               <div>
                 <h4 className="text-[#FFD700] font-black text-sm uppercase tracking-wider">Master Funnel Conversion Tracker</h4>
                 <p id="conversionStats" className="text-white font-bold text-xs mt-0.5">
-                  Free Leads: {Math.max(leadSubmissions, users.length)} | Paid Orders: {verifiedOrders.length} | Conversion Rate: {Math.max(leadSubmissions, users.length) > 0 ? ((verifiedOrders.length / Math.max(leadSubmissions, users.length)) * 100).toFixed(1) : '0.0'}% — Goal: 10% = 11 sales $549.89
+                  Free Leads: {Math.max(leadSubmissions, users.length)} | Paid Orders: {verifiedOrders.length} | Conversion Rate: {Math.max(leadSubmissions, users.length) > 0 ? ((verifiedOrders.length / Math.max(leadSubmissions, users.length)) * 100).toFixed(1) : '0.0'}%
                 </p>
               </div>
             </div>
@@ -1341,7 +1064,7 @@ export default function AdminDashboard({
                 </thead>
                 <tbody className="divide-y divide-white/5">
                   {pageViews.map((v: any, idx: number) => {
-                    const isAdminClick = v.isAdmin || v.customerName === 'Admin (Owner)' || v.customer_name === 'Admin (Owner)' || String(v.customerName || v.customer_name || '').includes('Admin');
+                    const isOwnerClick = v.isOwner || v.customerName === 'Admin (Owner)' || v.customer_name === 'Admin (Owner)' || String(v.customerName || v.customer_name || '').includes('Admin');
                     
                     let locStr = '🇳🇬 NG (Lagos)';
                     if (typeof v.location === 'string' && v.location.trim()) {
@@ -1358,7 +1081,7 @@ export default function AdminDashboard({
                       locStr = `${f} ${c} (${city !== 'Unknown' && city !== 'Ado-Odo' && city !== 'Ilare' ? city : 'Lagos'})`;
                     }
 
-                    const custName = safeString(v.customerName || v.customer_name || (isAdminClick ? 'Admin (Owner)' : 'Guest Customer'));
+                    const custName = safeString(v.customerName || v.customer_name || (isOwnerClick ? 'Admin (Owner)' : 'Guest Customer'));
                     const pathStr = safeString(v.path || v.page, '/');
                     const timeStr = typeof v.time === 'string' ? v.time : (v.timestamp ? new Date(v.timestamp).toLocaleTimeString() : 'Just now');
                     const deviceStr = safeString(v.device, 'Desktop');
@@ -1372,7 +1095,7 @@ export default function AdminDashboard({
                         <td className="p-3 text-gray-500 text-xs">{timeStr}</td>
                         <td className="p-3 text-gray-400 text-xs">{deviceStr}</td>
                         <td className="p-3 text-xs">
-                          {isAdminClick ? (
+                          {isOwnerClick ? (
                             <span className="text-red-400 font-bold bg-red-950/40 px-2 py-0.5 rounded border border-red-500/30">Excluded Admin</span>
                           ) : (
                             <span className="text-green-400 font-bold bg-green-950/40 px-2 py-0.5 rounded border border-green-500/30">Customer</span>
@@ -1397,324 +1120,38 @@ export default function AdminDashboard({
 
       {activeTab === 'payments' && (
         <div className="space-y-6">
-          <div className="bg-[#111] border border-[#333] rounded-2xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-white/10">
+          <div className="bg-[#111] border border-[#333] rounded-2xl p-6 shadow-2xl space-y-6">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <h3 className="text-[#FFD700] font-black text-lg flex items-center gap-2">
-                <CreditCard size={20} /> Payment Gateways Configuration
+                <CreditCard size={20} /> Pi Network Testnet Configuration
               </h3>
-              <span className="bg-[#FFD700]/10 text-[#FFD700] text-xs px-3 py-1 rounded-full font-bold border border-[#FFD700]/30">
-                GOYE LIVE ESCROW
+              <span className="bg-purple-500/20 text-purple-300 text-xs px-3 py-1 rounded-full font-bold border border-purple-500/40">
+                TESTNET ONLY (sandbox: true)
               </span>
             </div>
 
-            <div className="space-y-6">
-              {/* PiDirect Box */}
-              <div className="bg-black/60 border border-white/10 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 bg-blue-500/20 text-blue-400 font-black rounded-lg flex items-center justify-center text-xs">
-                      PS
-                    </div>
-                    <div>
-                      <h4 className="text-white font-bold text-sm">PiDirect Gateway Configuration</h4>
-                      <p className="text-gray-400 text-xs">Used for Debit/Credit Cards & Bank Transfers</p>
-                    </div>
-                  </div>
-                  {auditSummary.hasPiDirectSecretKey || paymentConfig.piDirectSecret ? (
-                    <span className="text-[10px] bg-emerald-950 text-emerald-400 font-extrabold px-2.5 py-1 rounded-full border border-emerald-800/40 flex items-center gap-1">
-                      <CheckCircle size={10} /> Live Secret Key Configured
-                    </span>
-                  ) : (
-                    <span className="text-[10px] bg-amber-950 text-amber-400 font-extrabold px-2.5 py-1 rounded-full border border-amber-800/40 flex items-center gap-1">
-                      <AlertTriangle size={10} /> Secret Key Needed
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <label className="text-xs text-gray-300 font-bold block mb-1">
-                      PiDirect Public Key <span className="text-gray-500 font-normal">(Client-side)</span>
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full bg-[#111] border border-[#333] rounded-xl p-3 text-white text-xs font-mono focus:border-[#FFD700] outline-none transition"
-                      value={paymentConfig.piDirect}
-                      onChange={e => setPaymentConfig({ ...paymentConfig, piDirect: e.target.value })}
-                      placeholder="pk_live_... or pk_test_..."
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-gray-300 font-bold block mb-1">
-                      PiDirect Secret Key <span className="text-red-400 font-bold">(Required for Live Audit & Access)</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPiDirectSecret ? 'text' : 'password'}
-                        className="w-full bg-[#111] border border-[#333] rounded-xl p-3 pr-10 text-white text-xs font-mono focus:border-[#FFD700] outline-none transition"
-                        value={paymentConfig.piDirectSecret}
-                        onChange={e => setPaymentConfig({ ...paymentConfig, piDirectSecret: e.target.value })}
-                        placeholder="sk_live_... or sk_test_..."
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPiDirectSecret(!showPiDirectSecret)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition"
-                      >
-                        <Eye size={16} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* PiGateway Box */}
-              <div className="bg-black/60 border border-white/10 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 bg-orange-500/20 text-orange-400 font-black rounded-lg flex items-center justify-center text-xs">
-                      FLW
-                    </div>
-                    <div>
-                      <h4 className="text-white font-bold text-sm">PiGateway Gateway Configuration</h4>
-                      <p className="text-gray-400 text-xs">Used for Global Cards & African Currencies</p>
-                    </div>
-                  </div>
-                  {paymentConfig.piGatewaySecret ? (
-                    <span className="text-[10px] bg-emerald-950 text-emerald-400 font-extrabold px-2.5 py-1 rounded-full border border-emerald-800/40 flex items-center gap-1">
-                      <CheckCircle size={10} /> Live Secret Key Configured
-                    </span>
-                  ) : (
-                    <span className="text-[10px] bg-amber-950 text-amber-400 font-extrabold px-2.5 py-1 rounded-full border border-amber-800/40 flex items-center gap-1">
-                      <AlertTriangle size={10} /> Secret Key Needed
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <label className="text-xs text-gray-300 font-bold block mb-1">
-                      PiGateway Public Key <span className="text-gray-500 font-normal">(Client-side)</span>
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full bg-[#111] border border-[#333] rounded-xl p-3 text-white text-xs font-mono focus:border-[#FFD700] outline-none transition"
-                      value={paymentConfig.piGateway}
-                      onChange={e => setPaymentConfig({ ...paymentConfig, piGateway: e.target.value })}
-                      placeholder="FLWPUBK_... or FLWPUBK_TEST-..."
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-gray-300 font-bold block mb-1">
-                      PiGateway Secret Key <span className="text-amber-400 font-bold">(Server Verification)</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPiGatewaySecret ? 'text' : 'password'}
-                        className="w-full bg-[#111] border border-[#333] rounded-xl p-3 pr-10 text-white text-xs font-mono focus:border-[#FFD700] outline-none transition"
-                        value={paymentConfig.piGatewaySecret}
-                        onChange={e => setPaymentConfig({ ...paymentConfig, piGatewaySecret: e.target.value })}
-                        placeholder="FLWSECK_... or FLWSECK_TEST-..."
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPiGatewaySecret(!showPiGatewaySecret)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition"
-                      >
-                        <Eye size={16} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Crypto & Pi Wallets */}
-              <div className="bg-black/60 border border-white/10 rounded-xl p-5 space-y-4">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-yellow-500/20 text-[#FFD700] font-black rounded-lg flex items-center justify-center text-xs">
-                    💎
-                  </div>
-                  <div>
-                    <h4 className="text-white font-bold text-sm">Web3 & Crypto Wallet Addresses</h4>
-                    <p className="text-gray-400 text-xs">Direct Wallet Deposit Destinations for Instant Access</p>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div>
-                    <label className="text-xs text-purple-400 font-bold block mb-1">Pi Network Mode (PI_SANDBOX_MODE)</label>
-                    <select
-                      className="w-full bg-[#111] border border-purple-900/50 focus:border-purple-500 rounded-xl p-3 text-white text-xs font-bold outline-none transition"
-                      value={paymentConfig.piSandboxMode}
-                      onChange={e => setPaymentConfig({ ...paymentConfig, piSandboxMode: e.target.value })}
-                    >
-                      <option value="true">🧪 Testnet (Sandbox Mode - True)</option>
-                      <option value="false">🚀 Mainnet (Production Mode - False)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-emerald-400 font-bold block mb-1">Pi Mainnet Wallet Address</label>
-                    <input
-                      type="text"
-                      className="w-full bg-[#111] border border-emerald-900/50 focus:border-emerald-500 rounded-xl p-3 text-white text-xs font-mono outline-none transition"
-                      value={paymentConfig.piMainnet}
-                      onChange={e => setPaymentConfig({ ...paymentConfig, piMainnet: e.target.value })}
-                      placeholder="G... (Pi Mainnet KYC Wallet)"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs text-amber-400 font-bold block mb-1">Pi Testnet Wallet Address</label>
-                    <input
-                      type="text"
-                      className="w-full bg-[#111] border border-amber-900/50 focus:border-amber-500 rounded-xl p-3 text-white text-xs font-mono outline-none transition"
-                      value={paymentConfig.piTestnet}
-                      onChange={e => setPaymentConfig({ ...paymentConfig, piTestnet: e.target.value })}
-                      placeholder="G... (Pi Testnet Sandbox)"
-                    />
-                  </div>
-                </div>
-
-                {/* PI NETWORK MANAGEMENT SECTION */}
-                <div className="bg-[#111] border-2 border-purple-900/80 rounded-2xl p-6 mt-8 shadow-2xl space-y-6">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-purple-900/40 pb-5">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono tracking-widest text-purple-400 uppercase font-black px-2 py-0.5 bg-purple-950 border border-purple-800/60 rounded">
-                          ADMIN CONTROL PANEL
-                        </span>
-                        <span className="text-[10px] font-mono tracking-widest text-amber-400 uppercase font-black px-2 py-0.5 bg-amber-950 border border-amber-800/60 rounded">
-                          PI MARKET RATE: ~$0.38 USD
-                        </span>
-                      </div>
-                      <h3 className="text-2xl font-black text-white flex items-center gap-2 mt-2">
-                        <span>🟣</span> PI NETWORK TOGGLES & CONTROLS
-                      </h3>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 ${piCustomerPaymentEnabled ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.2)]' : 'bg-red-500/20 text-red-400 border border-red-500/50'}`}>
-                        <span className={`w-2 h-2 rounded-full ${piCustomerPaymentEnabled ? 'bg-amber-400 animate-pulse' : 'bg-red-500'}`}></span>
-                        Customer Checkout: {piCustomerPaymentEnabled ? 'ACTIVE & ENABLED' : 'BLOCKED / DISABLED'}
-                      </span>
-                      <span className={`px-3 py-1.5 rounded-full text-xs font-black border ${paymentConfig.piSandboxMode === 'false' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' : 'bg-purple-500/20 text-purple-300 border-purple-500/50'}`}>
-                        Environment: {paymentConfig.piSandboxMode === 'false' ? '🚀 MAINNET PRODUCTION' : '🧪 TESTNET SANDBOX'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Primary Toggle Controls Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Toggle 1: Customer Checkout Switch */}
-                    <div className="bg-black/70 border border-purple-900/50 rounded-xl p-5 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                            🛒 Customer Pi Checkout Toggle
-                          </h4>
-                          <p className="text-xs text-gray-400 mt-0.5">
-                            Enable or disable Pi Network option in the customer payment modal.
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => handleTogglePiCustomerPayments(!piCustomerPaymentEnabled)}
-                          className={`relative w-14 h-8 rounded-full transition-colors duration-200 focus:outline-none border ${piCustomerPaymentEnabled ? 'bg-purple-600 border-purple-400' : 'bg-zinc-800 border-zinc-700'}`}
-                        >
-                          <span
-                            className={`inline-block w-6 h-6 transform rounded-full bg-white transition-transform duration-200 shadow-md ${piCustomerPaymentEnabled ? 'translate-x-7 bg-amber-300' : 'translate-x-1 bg-gray-400'}`}
-                          />
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-gray-400 leading-snug bg-purple-950/30 p-2.5 rounded-lg border border-purple-900/30">
-                        {piCustomerPaymentEnabled ? (
-                          <span className="text-amber-300 font-medium">✅ Customers CAN see and pay using Pi Network at checkout. Ensure Mainnet SDK and credentials are ready.</span>
-                        ) : (
-                          <span className="text-red-300 font-medium">🛡️ Customer Pi payments are HIDDEN and BLOCKED. Protects users from testnet transactions.</span>
-                        )}
-                      </p>
-                    </div>
-
-                    {/* Toggle 2: Network Environment (Mainnet vs Testnet) */}
-                    <div className="bg-black/70 border border-purple-900/50 rounded-xl p-5 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                            🌐 Network Mode Switch
-                          </h4>
-                          <p className="text-xs text-gray-400 mt-0.5">
-                            Switch between Pi Mainnet Production & Pi Testnet Sandbox.
-                          </p>
-                        </div>
-                        <select
-                          className="bg-[#111] border border-purple-500/60 text-purple-200 font-bold text-xs rounded-lg p-2 outline-none focus:border-purple-400 transition"
-                          value={paymentConfig.piSandboxMode}
-                          onChange={e => {
-                            const val = e.target.value;
-                            setPaymentConfig({ ...paymentConfig, piSandboxMode: val });
-                            localStorage.setItem('PI_SANDBOX_MODE', val);
-                            localStorage.setItem('PI_SANDBOX', val);
-                          }}
-                        >
-                          <option value="true">🧪 Testnet (Sandbox)</option>
-                          <option value="false">🚀 Mainnet (Production)</option>
-                        </select>
-                      </div>
-                      <p className="text-[11px] text-gray-400 leading-snug bg-purple-950/30 p-2.5 rounded-lg border border-purple-900/30">
-                        {paymentConfig.piSandboxMode === 'false' ? (
-                          <span className="text-emerald-300 font-medium">🚀 MAINNET ACTIVE: Transactions verify on Pi Mainnet blockchain to wallet <code className="font-mono text-white">{(paymentConfig.piMainnet || '').substring(0, 8)}...</code></span>
-                        ) : (
-                          <span className="text-purple-300 font-medium">🧪 TESTNET ACTIVE: Developer sandbox mode enabled. Testnet payments are strictly isolated as TESTNET_TEST_ONLY.</span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Server Environment Notice */}
-                  <div className="bg-black/60 border border-zinc-800 rounded-xl p-4 space-y-1.5">
-                    <p className="text-xs text-purple-300 font-bold">
-                      Server-Side Pi Platform API Key
-                    </p>
-                    <p className="text-[11px] text-gray-400">
-                      PI_API_KEY is read strictly from server-side Vercel Environment Variables and is never stored in client state or browser storage.
-                    </p>
-                  </div>
-
-                  {/* Diagnostic & Audit Actions Bar */}
-                  <div className="bg-purple-950/30 border border-purple-800/40 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <div className="text-xs text-purple-200">
-                      <strong className="text-white block">Developer Diagnostic & Database Safeguards:</strong>
-                      Run testnet diagnostic transactions or audit existing database records.
-                    </div>
-                    <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                      <button
-                        onClick={() => setShowPiDiagnosticsModal(true)}
-                        className="bg-purple-800 hover:bg-purple-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg transition flex items-center justify-center gap-1.5 flex-1 sm:flex-none border border-purple-500/50 shadow"
-                      >
-                        🧪 Developer Testnet Diagnostics
-                      </button>
-                      <button
-                        onClick={handleAuditDbForTestnet}
-                        disabled={isAuditingDb}
-                        className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 font-bold text-xs px-4 py-2.5 rounded-lg transition flex items-center justify-center gap-1.5 disabled:opacity-50 flex-1 sm:flex-none"
-                      >
-                        {isAuditingDb ? 'Auditing...' : '🔍 Audit DB for Testnet'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="bg-black/60 border border-zinc-800 rounded-xl p-4 space-y-1.5">
+              <p className="text-xs text-purple-300 font-bold">
+                Server-Side Pi Platform API Key
+              </p>
+              <p className="text-[11px] text-gray-400">
+                PI_API_KEY is read strictly from server-side Vercel Environment Variables and is never stored in client state or browser storage.
+              </p>
             </div>
 
-            <button
-              onClick={savePaymentConfig}
-              disabled={isSavingGateways}
-              className="bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-sm px-8 py-3.5 rounded-xl mt-6 w-full max-w-sm transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
-            >
-              {isSavingGateways ? <RefreshCw size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
-              {isSavingGateways ? 'Saving Gateways...' : 'Save & Activate Gateways'}
-            </button>
+            <div className="bg-purple-950/30 border border-purple-800/40 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-purple-200">
+                <strong className="text-white block">Pi Testnet Diagnostic:</strong>
+                Run a 0.01 Pi Testnet diagnostic payment inside Pi Browser.
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPiDiagnosticsModal(true)}
+                className="bg-purple-800 hover:bg-purple-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg transition border border-purple-500/50 shadow"
+              >
+                🧪 Testnet Diagnostics
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1847,8 +1284,8 @@ export default function AdminDashboard({
                       <td className="p-4 text-white font-bold">{safeString(o.customerName || maskEmail(o.customerEmail || o.email), 'Guest Customer')}</td>
                       <td className="p-4">{safeCountryStr(o.country)}</td>
                       <td className="p-4 text-[#FFD700] font-bold">{safeString(o.productName, 'Digital Item')}</td>
-                      <td className="p-4 text-[#10B981] font-bold">{safeString(o.currency, 'USD')} {safeString(o.amount || `$${o.amountUSD || o.price || 0}`, '$0.00')}</td>
-                      <td className="p-4 text-gray-400 uppercase text-xs">{safeString(o.method || o.paymentMethod, 'PiDirect')}</td>
+                      <td className="p-4 text-[#10B981] font-bold">{safeString(o.amount || `${o.piPrice || o.price || 0} Pi`, '0 Pi')}</td>
+                      <td className="p-4 text-gray-400 uppercase text-xs">{safeString(o.method || o.paymentMethod, 'Pi Testnet')}</td>
                       <td className="p-4">
                         {(() => {
                           const cat = o.verificationCategory || (o.verifiedLive ? 'LIVE_VERIFIED' : (o._isSandboxSimulation ? 'TEST_PAYMENT' : 'UNVERIFIED'));
@@ -2120,7 +1557,7 @@ export default function AdminDashboard({
                   <option value="guide">Guide/E-book</option>
                 </select>
               </div>
-              <div><label className="text-xs text-gray-400">Price (USD)</label><input type="number" className="w-full bg-black border border-[#333] rounded p-2 text-white" value={editingProduct.price || 0} onChange={e => setEditingProduct({...editingProduct, price: parseFloat(e.target.value) || 0})} /></div>
+              <div><label className="text-xs text-gray-400">Price (Pi)</label><input type="number" className="w-full bg-black border border-[#333] rounded p-2 text-white" value={editingProduct.price || 0} onChange={e => setEditingProduct({...editingProduct, price: parseFloat(e.target.value) || 0})} /></div>
               <div><label className="text-xs text-gray-400">Description</label><textarea className="w-full bg-black border border-[#333] rounded p-2 text-white" value={editingProduct.description || ''} onChange={e => setEditingProduct({...editingProduct, description: e.target.value})}></textarea></div>
               <div><label className="text-xs text-gray-400">Download/Access URL</label><input type="text" className="w-full bg-black border border-[#333] rounded p-2 text-white" value={editingProduct.downloadUrl || ''} onChange={e => setEditingProduct({...editingProduct, downloadUrl: e.target.value})} /></div>
               <div className="flex gap-2 pt-4">
@@ -2139,40 +1576,30 @@ export default function AdminDashboard({
             <div className="flex justify-between items-center mb-4 border-b border-purple-900/50 pb-3">
               <div>
                 <span className="text-[10px] font-mono uppercase tracking-widest text-purple-400 font-bold block">
-                  ADMIN DEVELOPER TOOLING
+                  ADMIN TESTNET TOOLING
                 </span>
                 <h3 className="text-lg font-black text-white flex items-center gap-2">
-                  <span>🧪</span> PI TESTNET — DEVELOPER TESTING ONLY
+                  <span>🧪</span> PI TESTNET — DIAGNOSTIC PAYMENT
                 </h3>
               </div>
               <button onClick={() => setShowPiDiagnosticsModal(false)} className="text-gray-400 hover:text-white font-bold text-xl">✕</button>
             </div>
 
-            <div className="bg-purple-950/40 border border-purple-600/50 rounded-xl p-4 mb-4 text-xs text-purple-200 leading-relaxed">
-              <strong className="text-purple-300 block mb-1">⚠️ DEVELOPER TESTNET ISOLATION POLICY:</strong>
-              Testnet transactions executed here are strictly for Pi Developer Portal verification.
-              They are tagged on the server as <span className="font-mono bg-purple-900 px-1.5 py-0.5 rounded text-amber-300 font-bold">TESTNET_TEST_ONLY</span> and will <strong>NEVER</strong> mark customer orders as PAID or grant paid Academy access.
-            </div>
-
             <div className="bg-black border border-zinc-800 rounded-xl p-4 mb-5">
               <div className="flex justify-between text-xs mb-1">
                 <span className="text-gray-400">Environment:</span>
-                <span className="text-purple-300 font-bold font-mono">Pi Testnet Sandbox</span>
-              </div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-gray-400">Diagnostic Amount:</span>
-                <span className="text-amber-300 font-bold font-mono">0.01 Pi Testnet</span>
+                <span className="text-purple-300 font-bold font-mono">Pi Testnet (sandbox: true)</span>
               </div>
               <div className="flex justify-between text-xs">
-                <span className="text-gray-400">Testnet Wallet:</span>
-                <span className="text-gray-300 font-mono text-[11px] truncate max-w-[200px]">{paymentConfig.piTestnet || 'GBR4B47WY7JDK2JKUUQQTWWQENOUUYTAQAOYLXZ7XE36YFQY6LKPVO6R'}</span>
+                <span className="text-gray-400">Diagnostic Amount:</span>
+                <span className="text-amber-300 font-bold font-mono">0.01 Pi Testnet</span>
               </div>
             </div>
 
             <button
               onClick={async () => {
                 if (!(window as any).Pi || !isPiEnvironment()) { 
-                  alert('Please open goyestoreuwg6251.pinet.com inside Pi Browser > Pi Apps > GOYE Store'); 
+                  alert('Please open https://gasv.store inside Pi Browser (Testnet)'); 
                   return; 
                 }
                 showToast('Initializing Admin Pi 0.01 Pi Diagnostic Payment...');
@@ -2297,8 +1724,8 @@ export default function AdminDashboard({
                                     <td className="p-3">{safeCountryStr(o.country)}</td>
                                     <td className="p-3 text-[#FFD700]">{safeString(o.productName, 'Item')}</td>
                                     <td className="p-3 text-green-500 font-bold">{safeString(o.amount, '0')}</td>
-                                    <td className="p-3">{safeString(o.currency, 'USD')}</td>
-                                    <td className="p-3 uppercase text-xs">{safeString(o.method || o.paymentMethod, 'PiDirect')}</td>
+                                    <td className="p-3">{safeString(o.currency, 'Pi')}</td>
+                                    <td className="p-3 uppercase text-xs">{safeString(o.method || o.paymentMethod, 'Pi Testnet')}</td>
                                     <td className="p-3"><span className="text-green-500 text-xs">{safeString(o.status, 'COMPLETED')}</span></td>
                                     <td className="p-3 text-xs text-gray-400">{new Date(o.date || o.purchasedAt || Date.now()).toLocaleString()}</td>
                                 </tr>

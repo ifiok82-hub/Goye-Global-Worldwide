@@ -19,7 +19,6 @@ export default function SimplePayments({
   const handlePay = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (processing) return;
     setProcessing(true);
     try {
       await startPiPayment(
@@ -47,14 +46,9 @@ export default function SimplePayments({
 
       <button
         type="button"
-        disabled={processing}
-        style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer' }}
-        onClick={(e) => {
-          console.log('LOCK CLICKED', productId);
-          alert('LOCK clicked - starting Pi payment');
-          handlePay(e);
-        }}
-        className="w-full py-4 bg-[#FFD700] text-black font-black rounded-xl hover:bg-yellow-400 uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer shadow-lg disabled:opacity-60"
+        style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
+        onClick={handlePay}
+        className="w-full py-4 bg-[#FFD700] text-black font-black rounded-xl hover:bg-yellow-400 uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer shadow-lg"
       >
         <span>🔒</span> {processing ? 'Connecting to Pi...' : `LOCK - ${finalPi} Pi`}
       </button>

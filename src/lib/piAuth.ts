@@ -1,5 +1,4 @@
-// src/lib/piAuth.ts - Pi Network Authentication (Pi Browser + Sandbox aware)
-// Docs: https://developers.minepi.com/docs/authenticate-user/Authentication
+// src/lib/piAuth.ts - Pi Network Authentication (GASV Testnet ONLY)
 
 declare global {
   interface Window {
@@ -12,7 +11,6 @@ const API_BASE = 'https://gasv.store';
 
 let sessionToken: string | null = null;
 let currentUser: { uid: string; username: string } | null = null;
-let sessionAuthenticated = false;
 let piInitPromise: Promise<void> | null = null;
 let inFlightAuthPromise: Promise<{ uid: string; username: string } | null> | null = null;
 
@@ -21,21 +19,20 @@ export function isPiEnvironment(): boolean {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
   if (/PiBrowser|Pi Browser|Pi\/1/i.test(ua)) return true;
 
-  // Native Pi WebView bridge check
   if ((window as any).__PI__ || (window as any).ReactNativeWebView) return true;
 
-  const piHosts = ['minepi.com', 'pinet.com', 'piappengine.com', 'pi.app'];
+  const piHosts = ['minepi.com', 'pi.app', 'gasv.store'];
   try {
     const hostname = window.location.hostname || '';
-    if (piHosts.some((host) => hostname.includes(host))) {
+    if (piHosts.some((host) => hostname.includes(host)) && !!(window as any).Pi) {
       return true;
     }
     const origins = window.location.ancestorOrigins ? Array.from(window.location.ancestorOrigins) : [];
-    if (origins.some((origin) => piHosts.some((host) => origin.includes(host)))) {
+    if (origins.some((origin) => origin.includes('minepi.com') || origin.includes('pi.app'))) {
       return true;
     }
     const ref = document.referrer || '';
-    if (piHosts.some((host) => ref.includes(host))) {
+    if (ref.includes('minepi.com') || ref.includes('pi.app')) {
       return true;
     }
   } catch {
@@ -83,14 +80,7 @@ export function getCurrentUser() {
   return null;
 }
 
-export function toPi(naira?: number, usd?: number, piPrice?: number): number {
-  if (piPrice && piPrice > 0) return piPrice;
-  if (usd && usd > 0) return Math.max(1, Math.ceil(usd / 30));
-  if (naira && naira > 0) return Math.max(1, Math.ceil((naira / 1500) / 30));
-  return 2;
-}
-
-function getPiApiUrl(path: '/api/pi/me' | '/api/pi/incomplete'): string {
+export function getPiApiUrl(path: '/api/pi/approve' | '/api/pi/complete' | '/api/pi/cancel' | '/api/pi/incomplete'): string {
   if (typeof window !== 'undefined') {
     const { hostname, origin } = window.location;
     if (
@@ -107,29 +97,34 @@ function getPiApiUrl(path: '/api/pi/me' | '/api/pi/incomplete'): string {
 }
 
 export async function handleIncompletePiPayment(payment: any): Promise<void> {
-  if (!payment || !payment.identifier) return;
-  const url = getPiApiUrl('/api/pi/incomplete');
+  const paymentId = payment?.identifier || payment?.paymentId || payment?.id;
+  if (!paymentId) return;
+  const txid = payment?.transaction?.txid || payment?.txid;
+  const endpoint = txid ? getPiApiUrl('/api/pi/complete') : getPiApiUrl('/api/pi/cancel');
+  const payload = txid ? { paymentId, txid } : { paymentId };
+
   try {
-    await fetch(url, {
+    await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ payment })
+      body: JSON.stringify(payload),
     });
   } catch (e) {
-    console.error('Error reporting incomplete payment:', e);
+    console.error('Error resolving incomplete payment:', e);
   }
 }
 
-export async function loginWithPi(options?: { silent?: boolean }): Promise<{ uid: string; username: string } | null> {
+export async function loginWithPi(options?: { silent?: boolean; scopes?: string[] }): Promise<{ uid: string; username: string } | null> {
   if (inFlightAuthPromise) return inFlightAuthPromise;
 
   const silent = options?.silent === true;
+  const scopes = options?.scopes || ['username', 'payments'];
 
   inFlightAuthPromise = (async () => {
     try {
-      if (typeof window === 'undefined' || !window.Pi || !isPiEnvironment()) {
+      if (typeof window === 'undefined' || !window.Pi) {
         if (!silent) {
-          alert('Please open goyestoreuwg6251.pinet.com inside Pi Browser > Pi Apps > GOYE Store');
+          console.warn('Open https://gasv.store inside Pi Browser (Testnet)');
         }
         return null;
       }
@@ -138,65 +133,32 @@ export async function loginWithPi(options?: { silent?: boolean }): Promise<{ uid
 
       let auth: any = null;
       try {
-        auth = await Promise.race([
-          window.Pi.authenticate(['username', 'payments'], handleIncompletePiPayment),
-          new Promise<null>((_, reject) =>
-            setTimeout(() => reject(new Error('Pi authentication timed out waiting for Pi Browser host.')), 45000)
-          )
-        ]);
+        auth = await window.Pi.authenticate(scopes, handleIncompletePiPayment);
       } catch (e: any) {
         console.warn('Pi authenticate error:', e);
-        if (!silent) {
-          const msg = String(e?.message || e);
-          if (msg.includes('timed out') || msg.includes('host')) {
-            alert('Please open goyestoreuwg6251.pinet.com inside Pi Browser > Pi Apps > GOYE Store');
-          }
-        }
         return null;
       }
 
-      if (!auth?.accessToken && !auth?.user?.username) {
+      if (!auth?.user?.username) {
         return null;
       }
 
-      // Verify accessToken against Pi /v2/me via our backend
-      let verifiedUser: { uid: string; username: string } | null = null;
+      const verifiedUser = {
+        uid: auth.user.uid || '',
+        username: auth.user.username,
+      };
+
       if (auth.accessToken) {
         sessionToken = auth.accessToken;
-        try {
-          const meRes = await fetch(getPiApiUrl('/api/pi/me'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ accessToken: auth.accessToken })
-          });
-          if (meRes.ok) {
-            const meData = await meRes.json().catch(() => null);
-            if (meData?.user?.username) {
-              verifiedUser = {
-                uid: meData.user.uid || auth.user?.uid || '',
-                username: meData.user.username
-              };
-            }
-          }
-        } catch (err) {
-          console.warn('Pi /api/pi/me check warning:', err);
-        }
+        localStorage.setItem('pi_access_token', auth.accessToken);
       }
 
-      if (!verifiedUser && auth.user?.username) {
-        verifiedUser = { uid: auth.user.uid || '', username: auth.user.username };
-      }
-
-      if (verifiedUser?.username) {
-        currentUser = verifiedUser;
-        sessionAuthenticated = true;
-        if (auth.accessToken) localStorage.setItem('pi_access_token', auth.accessToken);
-        localStorage.setItem('pi_username', verifiedUser.username);
-        localStorage.setItem('pi_username_trusted', verifiedUser.username);
-        localStorage.setItem('pi_uid_trusted', verifiedUser.uid || '');
-        sessionStorage.setItem('pi_has_session', '1');
-        window.dispatchEvent(new Event('piAuthChanged'));
-      }
+      currentUser = verifiedUser;
+      localStorage.setItem('pi_username', verifiedUser.username);
+      localStorage.setItem('pi_username_trusted', verifiedUser.username);
+      localStorage.setItem('pi_uid_trusted', verifiedUser.uid);
+      sessionStorage.setItem('pi_has_session', '1');
+      window.dispatchEvent(new Event('piAuthChanged'));
 
       return verifiedUser;
     } catch (err) {
@@ -210,18 +172,9 @@ export async function loginWithPi(options?: { silent?: boolean }): Promise<{ uid
   return inFlightAuthPromise;
 }
 
-// Reuses authenticated JS session before payment so clicking LOCK never spawns duplicate prompts
-export async function ensurePiAuthForPayment(): Promise<{ uid: string; username: string } | null> {
-  if (sessionAuthenticated && currentUser?.username) {
-    return currentUser;
-  }
-  return loginWithPi({ silent: false });
-}
-
 export function logoutPi() {
   sessionToken = null;
   currentUser = null;
-  sessionAuthenticated = false;
   if (typeof window !== 'undefined') {
     localStorage.removeItem('pi_access_token');
     localStorage.removeItem('pi_username');
@@ -234,10 +187,10 @@ export function logoutPi() {
 
 export function autoLoginWithPi() {
   if (typeof window === 'undefined') return;
-  if (!isPiEnvironment()) return;
   if (!window.Pi) return;
-  if (sessionAuthenticated) return;
+  if (!isPiEnvironment()) return;
+
   setTimeout(() => {
-    loginWithPi({ silent: true });
-  }, 600);
+    loginWithPi({ silent: true, scopes: ['username'] });
+  }, 400);
 }
