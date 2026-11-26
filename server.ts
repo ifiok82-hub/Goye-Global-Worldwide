@@ -100,8 +100,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// Protect sensitive endpoints with anti-tampering rate limiter
-app.use(['/api/admin', '/api/verify-crypto', '/api/verify-bank', '/api/verify-order', '/api/pi'], securityRateLimiter(30, 60000));
+// Protect sensitive admin endpoints with anti-tampering rate limiter
+app.use(['/api/admin', '/api/verify-crypto', '/api/verify-bank', '/api/verify-order'], securityRateLimiter(30, 60000));
 
 // VALIDATION-KEY.TXT FIRST - Fixes Pi domain verification - Must be before all middleware/redirects
 const PI_VALIDATION_KEY = '6fad9a58178d16528c6e748a4194797437604a6594d34e811d0dce570c722f1ab8a5caa04e3c5e340dbb68d3a50e9f75122d3a88f5f13fb0419ce5451dcc3201';
@@ -733,6 +733,9 @@ app.post(['/api/pi/approve', '/api/pi-approve'], express.json(), async (req, res
     console.log('Pi approve status', piRes.status, data);
 
     if (!piRes.ok) {
+      if (data?.error === 'already_approved' || data?.status?.developer_approved === true) {
+        return res.status(200).json({ approved: true, success: true, paymentId, data });
+      }
       return res.status(piRes.status).json(data);
     }
 
@@ -781,6 +784,9 @@ app.post(['/api/pi/complete', '/api/pi-complete'], express.json(), async (req, r
     try { data = resText ? JSON.parse(resText) : {}; } catch { data = { raw: resText }; }
 
     if (!piRes.ok) {
+      if (data?.error === 'already_completed' || data?.status?.developer_completed === true) {
+        return res.status(200).json({ completed: true, success: true, paymentId, txid, status: 'COMPLETED', data });
+      }
       return res.status(piRes.status).json(data);
     }
 
@@ -815,7 +821,7 @@ app.post(['/api/pi/incomplete', '/api/pi-incomplete'], express.json(), async (re
           },
           body: JSON.stringify({ txid })
         }).catch(e => console.error('[PI_LOG] Incomplete payment complete error:', e));
-      } else if (!payment?.status?.developer_approved) {
+      } else if (!payment?.status?.developer_completed && !payment?.status?.cancelled) {
         await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
           method: 'POST',
           headers: {
@@ -960,22 +966,6 @@ app.post('/api/clicks', express.json(), (req, res) => {
 
 app.get('/api/clicks', (req, res) => {
   res.json(clicksDB);
-});
-
-app.post('/api/pi-cancel', async (req, res) => {
-  const { paymentId } = req.body || {};
-  const apiKey = getPiApiKey();
-  if (!apiKey) return res.status(500).json({ error: 'PI_API_KEY not configured' });
-  try {
-    const piRes = await fetch(`https://api.minepi.com/v2/payments/${paymentId}/cancel`, {
-      method: 'POST',
-      headers: { 'Authorization': `Key ${apiKey}` }
-    });
-    const data = await piRes.json();
-    res.json(data);
-  } catch (e: any) {
-    res.status(500).json({ error: e.message });
-  }
 });
 
 // Test endpoint

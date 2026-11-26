@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { GOYE_SERVICES, GoyeService } from '../data/goyeServices';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { startPiPayment } from '../lib/piPayment';
@@ -16,6 +16,19 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
   onOpenConsultation: _onOpenConsultation
 }) => {
   const service: GoyeService = GOYE_SERVICES.find(s => s.slug === serviceSlug) || GOYE_SERVICES[0];
+  const [, setUnlockTick] = useState(0);
+  const servicePrice = service.piPrice || 2;
+
+  useEffect(() => {
+    const syncUnlock = () => setUnlockTick((t) => t + 1);
+    window.addEventListener('piProductUnlocked', syncUnlock);
+    window.addEventListener('storage', syncUnlock);
+    return () => {
+      window.removeEventListener('piProductUnlocked', syncUnlock);
+      window.removeEventListener('storage', syncUnlock);
+    };
+  }, []);
+
   const hasPaidAccess = typeof window !== 'undefined' && (
     localStorage.getItem(`paid_service_${service.id}`) === 'true' ||
     localStorage.getItem(`paid_${service.id}`) === 'true' ||
@@ -24,7 +37,9 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
 
   const handleAction = async () => {
     if (hasPaidAccess) {
-      alert('Access already granted for ' + service.title);
+      if (typeof (window as any).showToast === 'function') {
+        (window as any).showToast(`✅ Access already granted for ${service.title}`, 'success');
+      }
       return;
     }
 
@@ -32,11 +47,11 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
       {
         id: service.id,
         title: service.title,
-        piPrice: 2
+        piPrice: servicePrice
       },
       () => {
         localStorage.setItem(`paid_service_${service.id}`, 'true');
-        window.location.reload();
+        setUnlockTick((t) => t + 1);
       }
     );
   };
@@ -89,7 +104,7 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
               }}
               className="w-full py-4 rounded-xl font-black text-sm uppercase tracking-wider shadow-lg bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20 active:scale-95 transition cursor-pointer"
             >
-              {hasPaidAccess ? '✅ ACCESS NOW' : '🔒 LOCK - 2 Pi'}
+              {hasPaidAccess ? '✅ ACCESS NOW' : `🔒 LOCK - ${servicePrice} Pi`}
             </button>
 
             <a

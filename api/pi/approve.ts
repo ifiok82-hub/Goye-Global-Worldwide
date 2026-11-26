@@ -1,5 +1,29 @@
 const DEFAULT_PI_APP_ID = 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr';
 
+async function parseBody(req: any): Promise<any> {
+  let body = req.body;
+  if (!body && req.readable) {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      body = Buffer.concat(chunks).toString('utf8');
+    } catch {}
+  }
+  if (Buffer.isBuffer(body)) {
+    body = body.toString('utf8');
+  }
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body || '{}');
+    } catch {
+      return {};
+    }
+  }
+  return body || {};
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -29,13 +53,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    let body = req.body || {};
-    if (typeof body === 'string') {
-      try {
-        body = JSON.parse(body);
-      } catch {}
-    }
-
+    const body = await parseBody(req);
     const paymentId = body.paymentId || body.payment_id || body.id;
     if (!paymentId) {
       return res.status(400).json({ error: 'Missing paymentId' });
@@ -61,6 +79,9 @@ export default async function handler(req: any, res: any) {
     }
 
     if (!r.ok) {
+      if (data?.error === 'already_approved' || data?.status?.developer_approved === true) {
+        return res.status(200).json({ success: true, approved: true, paymentId, data });
+      }
       return res.status(r.status).json({
         error: data?.error_message || data?.error || data?.message || `Pi API error ${r.status}`,
         status: r.status,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
@@ -26,24 +26,36 @@ interface ProductCardProps {
   onSelect?: (product: ProductItem) => void;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) => {
-  const [isLocked, setIsLocked] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    return (
-      localStorage.getItem(`paid_${product.id}`) !== 'true' &&
-      localStorage.getItem(`unlocked_${product.id}`) !== 'true' &&
-      localStorage.getItem(`paid_${product.slug}`) !== 'true' &&
-      localStorage.getItem(`unlocked_${product.slug}`) !== 'true'
-    );
-  });
+function isProductLocked(productId: string): boolean {
+  if (typeof window === 'undefined') return true;
+  return (
+    localStorage.getItem(`paid_${productId}`) !== 'true' &&
+    localStorage.getItem(`unlocked_${productId}`) !== 'true'
+  );
+}
 
-  const finalPiPrice = product.piPrice !== undefined ? product.piPrice : 2;
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) => {
+  const [isLocked, setIsLocked] = useState<boolean>(() => isProductLocked(product.id));
+
+  useEffect(() => {
+    const syncLock = () => setIsLocked(isProductLocked(product.id));
+    syncLock();
+    window.addEventListener('piProductUnlocked', syncLock);
+    window.addEventListener('storage', syncLock);
+    return () => {
+      window.removeEventListener('piProductUnlocked', syncLock);
+      window.removeEventListener('storage', syncLock);
+    };
+  }, [product.id]);
+
+  const parsedPrice = Number(product.piPrice);
+  const finalPiPrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 2;
   const prodName = product.name || product.title || 'Digital Product';
 
   const handlePiPayment = (prod: { id: string; title: string; piPrice: number }) => {
     startPiPayment(prod, () => {
       localStorage.setItem(`paid_${prod.id}`, 'true');
-      if (product.slug) localStorage.setItem(`paid_${product.slug}`, 'true');
+      localStorage.setItem(`unlocked_${prod.id}`, 'true');
       setIsLocked(false);
     });
   };

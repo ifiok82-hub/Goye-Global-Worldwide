@@ -13,6 +13,7 @@ let sessionToken: string | null = null;
 let currentUser: { uid: string; username: string } | null = null;
 let piInitPromise: Promise<void> | null = null;
 let inFlightAuthPromise: Promise<{ uid: string; username: string } | null> | null = null;
+let inFlightIncompletePromise: Promise<void> | null = null;
 
 export function isPiEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
@@ -88,6 +89,8 @@ export function getPiApiUrl(path: '/api/pi/approve' | '/api/pi/complete' | '/api
       hostname === '127.0.0.1' ||
       hostname === 'gasv.store' ||
       hostname === 'www.gasv.store' ||
+      hostname.endsWith('.vercel.app') ||
+      hostname.endsWith('.run.app') ||
       origin === API_BASE
     ) {
       return path;
@@ -96,22 +99,36 @@ export function getPiApiUrl(path: '/api/pi/approve' | '/api/pi/complete' | '/api
   return `${API_BASE}${path}`;
 }
 
+export async function waitForIncompletePayments(): Promise<void> {
+  if (inFlightIncompletePromise) {
+    try {
+      await inFlightIncompletePromise;
+    } catch {}
+  }
+}
+
 export async function handleIncompletePiPayment(payment: any): Promise<void> {
   const paymentId = payment?.identifier || payment?.paymentId || payment?.id;
   if (!paymentId) return;
-  const txid = payment?.transaction?.txid || payment?.txid;
-  const endpoint = txid ? getPiApiUrl('/api/pi/complete') : getPiApiUrl('/api/pi/cancel');
-  const payload = txid ? { paymentId, txid } : { paymentId };
 
-  try {
-    await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  } catch (e) {
-    console.error('Error resolving incomplete payment:', e);
-  }
+  const task = (async () => {
+    try {
+      await fetch(getPiApiUrl('/api/pi/incomplete'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payment }),
+      });
+    } catch (e) {
+      console.error('Error resolving incomplete payment:', e);
+    } finally {
+      if (inFlightIncompletePromise === task) {
+        inFlightIncompletePromise = null;
+      }
+    }
+  })();
+
+  inFlightIncompletePromise = task;
+  await task;
 }
 
 export async function loginWithPi(options?: { silent?: boolean; scopes?: string[] }): Promise<{ uid: string; username: string } | null> {

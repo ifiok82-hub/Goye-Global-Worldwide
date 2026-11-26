@@ -1,3 +1,27 @@
+async function parseBody(req: any): Promise<any> {
+  let body = req.body;
+  if (!body && req.readable) {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      body = Buffer.concat(chunks).toString('utf8');
+    } catch {}
+  }
+  if (Buffer.isBuffer(body)) {
+    body = body.toString('utf8');
+  }
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body || '{}');
+    } catch {
+      return {};
+    }
+  }
+  return body || {};
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -15,13 +39,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    let body = req.body || {};
-    if (typeof body === 'string') {
-      try {
-        body = JSON.parse(body);
-      } catch {}
-    }
-
+    const body = await parseBody(req);
     const paymentId = body.paymentId || body.payment_id || body.id;
     const txid = body.txid || body.txId || body.transactionId;
 
@@ -49,6 +67,9 @@ export default async function handler(req: any, res: any) {
     }
 
     if (!r.ok) {
+      if (data?.error === 'already_completed' || data?.status?.developer_completed === true) {
+        return res.status(200).json({ success: true, completed: true, paymentId, txid, data });
+      }
       return res.status(r.status).json({
         error: data?.error_message || data?.error || data?.message || `Pi API error ${r.status}`,
         status: r.status,

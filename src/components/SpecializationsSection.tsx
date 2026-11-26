@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SPECIALIZATIONS, Specialization } from '../data/specializations';
 import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
@@ -15,6 +15,17 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
   onExploreAllServices
 }) => {
   const [selectedFilter, setSelectedFilter] = useState<string>('ALL');
+  const [, setUnlockTick] = useState(0);
+
+  useEffect(() => {
+    const syncUnlock = () => setUnlockTick((t) => t + 1);
+    window.addEventListener('piProductUnlocked', syncUnlock);
+    window.addEventListener('storage', syncUnlock);
+    return () => {
+      window.removeEventListener('piProductUnlocked', syncUnlock);
+      window.removeEventListener('storage', syncUnlock);
+    };
+  }, []);
 
   const categories = ['ALL', 'WEB3', 'AI', 'Design & Branding', 'Marketing', 'Digital Operations', 'Academy'];
 
@@ -23,7 +34,9 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
     : SPECIALIZATIONS.filter(s => s.category === selectedFilter);
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
-    startPiPayment(product);
+    startPiPayment(product, () => {
+      setUnlockTick((t) => t + 1);
+    });
   };
 
   return (

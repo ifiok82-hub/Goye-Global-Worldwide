@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
@@ -9,6 +9,20 @@ interface GoyeHeroProps {
 }
 
 export const GoyeHero: React.FC<GoyeHeroProps> = () => {
+  const [, setUnlockTick] = useState(0);
+
+  useEffect(() => {
+    const syncUnlock = () => setUnlockTick((t) => t + 1);
+    window.addEventListener('piProductUnlocked', syncUnlock);
+    window.addEventListener('academyPaidAccess', syncUnlock);
+    window.addEventListener('storage', syncUnlock);
+    return () => {
+      window.removeEventListener('piProductUnlocked', syncUnlock);
+      window.removeEventListener('academyPaidAccess', syncUnlock);
+      window.removeEventListener('storage', syncUnlock);
+    };
+  }, []);
+
   const isAcademyPaid = typeof window !== 'undefined' && (
     localStorage.getItem('sirwise_paid') === 'true' ||
     localStorage.getItem('payment_verified') === 'true' ||
@@ -26,9 +40,12 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
     startPiPayment(product, () => {
-      localStorage.setItem('sirwise_paid', 'true');
-      localStorage.setItem('paid_academy_bundle', 'true');
-      window.location.reload();
+      if (product.id === 'academy_bundle' || product.id === 'sirwise-academy-full') {
+        localStorage.setItem('sirwise_paid', 'true');
+        localStorage.setItem('paid_academy_bundle', 'true');
+        window.dispatchEvent(new Event('academyPaidAccess'));
+      }
+      setUnlockTick((t) => t + 1);
     });
   };
 

@@ -12,6 +12,7 @@ export interface GoyeService {
   ctaText: string;
   iconName: string;
   image?: string;
+  piPrice?: number;
 }
 
 export const CORE_CATEGORIES = [
@@ -116,6 +117,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Build My Website',
     iconName: 'Globe',
+    piPrice: 2,
     image: '/images/specializations/uiux_design_laptop_1791357324507.jpg'
   },
   {
@@ -150,6 +152,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Build My Web App',
     iconName: 'Code',
+    piPrice: 2,
     image: '/images/specializations/smart_contract_solidity_1791357396617.jpg'
   },
   {
@@ -183,6 +186,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Deploy AI Assistant',
     iconName: 'Bot',
+    piPrice: 2,
     image: '/images/specializations/ai_training_solutions_1791357439223.jpg'
   },
   {
@@ -216,6 +220,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Automate Workflows',
     iconName: 'Zap',
+    piPrice: 2,
     image: '/images/specializations/digital_recharge_voucher_1791357335034.jpg'
   },
   {
@@ -249,6 +254,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Automate WhatsApp',
     iconName: 'MessageSquare',
+    piPrice: 2,
     image: '/images/esim-global.jpg'
   },
   {
@@ -282,6 +288,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Grow My Business',
     iconName: 'Target',
+    piPrice: 2,
     image: '/images/specializations/crypto_digital_marketing_1791357405791.jpg'
   },
   {
@@ -315,6 +322,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Optimize Search Visibility',
     iconName: 'Search',
+    piPrice: 2,
     image: '/images/specializations/documentation_archiving_scanner_1791357344446.jpg'
   },
   {
@@ -348,6 +356,7 @@ export const GOYE_SERVICES: GoyeService[] = [
     ],
     ctaText: 'Elevate My Brand',
     iconName: 'Sparkles',
+    piPrice: 2,
     image: '/images/specializations/graphic_design_studio_1791357449970.jpg'
   }
 ];

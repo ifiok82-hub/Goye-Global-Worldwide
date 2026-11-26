@@ -269,19 +269,39 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
 
     const handlePaidEvent = () => {
       setHasCourseAccess(true);
-      setProgress([]);
+    };
+    const handleProductUnlocked = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (
+        !detail?.productId ||
+        ['academy_bundle', 'sirwise-academy-full', 'sirwise-certification-programs'].includes(detail.productId)
+      ) {
+        if (
+          localStorage.getItem('sirwise_paid') === 'true' ||
+          localStorage.getItem('paid_academy_bundle') === 'true' ||
+          localStorage.getItem('unlocked_sirwise-academy-full') === 'true'
+        ) {
+          setHasCourseAccess(true);
+        }
+      }
     };
     window.addEventListener('academyPaidAccess', handlePaidEvent);
-    return () => window.removeEventListener('academyPaidAccess', handlePaidEvent);
+    window.addEventListener('piProductUnlocked', handleProductUnlocked);
+    return () => {
+      window.removeEventListener('academyPaidAccess', handlePaidEvent);
+      window.removeEventListener('piProductUnlocked', handleProductUnlocked);
+    };
   }, [currentUser, userProfile]);
 
   // Pi Network is the single payment method
   const handlePiPayment = async (product = { id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 }) => {
     await startPiPayment(product, () => {
       localStorage.setItem('sirwise_paid', 'true');
+      localStorage.setItem('payment_verified', 'true');
       localStorage.setItem('paid_academy_bundle', 'true');
+      setHasCourseAccess(true);
+      window.dispatchEvent(new Event('academyPaidAccess'));
       showToast('✅ Pi Payment Verified! Academy Access Granted.', 'success');
-      setTimeout(() => window.location.reload(), 1000);
     });
   };
 

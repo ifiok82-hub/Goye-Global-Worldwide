@@ -792,6 +792,7 @@ export const ALL_PRODUCTS = [
   // 32. Academy Module 4: Web3 Fundamentals & Blockchain
   {
     id: 'academy-mod-4',
+    is_locked: true,
     image: '/images/specializations/cold_storage_vault_1791357375533.jpg',
     name: 'Web3 Fundamentals & Blockchain Security (Module 4)',
     title: 'Web3 Fundamentals & Blockchain Security (Module 4)',

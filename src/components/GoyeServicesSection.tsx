@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { GOYE_SERVICES, GoyeService } from '../data/goyeServices';
 import { Layers, Bot, Globe, Code, MessageSquare, Zap, Target, Search, Sparkles } from 'lucide-react';
 import { startPiPayment } from '../lib/piPayment';
@@ -13,6 +13,18 @@ export const GoyeServicesSection: React.FC<GoyeServicesSectionProps> = ({
   onSelectService,
   onRequestQuote: _onRequestQuote
 }) => {
+  const [, setUnlockTick] = useState(0);
+
+  useEffect(() => {
+    const syncUnlock = () => setUnlockTick((t) => t + 1);
+    window.addEventListener('piProductUnlocked', syncUnlock);
+    window.addEventListener('storage', syncUnlock);
+    return () => {
+      window.removeEventListener('piProductUnlocked', syncUnlock);
+      window.removeEventListener('storage', syncUnlock);
+    };
+  }, []);
+
   const getIcon = (name: string) => {
     switch (name) {
       case 'Globe': return <Globe size={28} className="text-[#FFD700]" />;
@@ -30,7 +42,7 @@ export const GoyeServicesSection: React.FC<GoyeServicesSectionProps> = ({
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
     startPiPayment(product, () => {
       localStorage.setItem(`paid_service_${product.id}`, 'true');
-      window.location.reload();
+      setUnlockTick((t) => t + 1);
     });
   };
 
@@ -99,12 +111,12 @@ export const GoyeServicesSection: React.FC<GoyeServicesSectionProps> = ({
                     if (hasPaidAccess) {
                       onSelectService(serv.slug);
                     } else {
-                      handlePiPayment({ id: serv.id, title: serv.title, piPrice: 2 });
+                      handlePiPayment({ id: serv.id, title: serv.title, piPrice: serv.piPrice || 2 });
                     }
                   }}
                   className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
                 >
-                  <span>{hasPaidAccess ? '✅ ACCESS NOW' : '🔒 LOCK - 2 Pi'}</span>
+                  <span>{hasPaidAccess ? '✅ ACCESS NOW' : `🔒 LOCK - ${serv.piPrice || 2} Pi`}</span>
                 </button>
               </div>
             );

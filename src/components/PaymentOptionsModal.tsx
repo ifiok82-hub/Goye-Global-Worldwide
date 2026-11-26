@@ -25,10 +25,12 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
           if (product?.id) {
             localStorage.setItem(`paid_${product.id}`, 'true');
             localStorage.setItem(`unlocked_${product.id}`, 'true');
+            window.dispatchEvent(
+              new CustomEvent('piProductUnlocked', { detail: { productId: product.id } })
+            );
           }
-          localStorage.setItem('sirwise_paid', 'true');
-          localStorage.setItem('payment_verified', 'true');
-          window.location.reload();
+          setLoading(false);
+          onClose();
         },
         {
           onCancel: () => setLoading(false),

@@ -1,3 +1,27 @@
+async function parseBody(req: any): Promise<any> {
+  let body = req.body;
+  if (!body && req.readable) {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      body = Buffer.concat(chunks).toString('utf8');
+    } catch {}
+  }
+  if (Buffer.isBuffer(body)) {
+    body = body.toString('utf8');
+  }
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body || '{}');
+    } catch {
+      return {};
+    }
+  }
+  return body || {};
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -15,13 +39,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    let body = req.body || {};
-    if (typeof body === 'string') {
-      try {
-        body = JSON.parse(body);
-      } catch {}
-    }
-
+    const body = await parseBody(req);
     const paymentId = body.paymentId || body.payment_id || body.id;
     if (!paymentId) {
       return res.status(400).json({ error: 'Missing paymentId' });

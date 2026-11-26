@@ -1,6 +1,30 @@
 // Vercel Serverless Function: POST /api/pi/incomplete
 // Handles incomplete Pi payments found by onIncompletePaymentFound callback
 
+async function parseBody(req: any): Promise<any> {
+  let body = req.body;
+  if (!body && req.readable) {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      body = Buffer.concat(chunks).toString('utf8');
+    } catch {}
+  }
+  if (Buffer.isBuffer(body)) {
+    body = body.toString('utf8');
+  }
+  if (typeof body === 'string') {
+    try {
+      return JSON.parse(body || '{}');
+    } catch {
+      return {};
+    }
+  }
+  return body || {};
+}
+
 export default async function handler(req: any, res: any) {
   if (res && typeof res.setHeader === 'function') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -15,23 +39,17 @@ export default async function handler(req: any, res: any) {
 
   const apiKey = (process.env.PI_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
 
-  console.log('INCOMPLETE HIT', req.method, req.body, 'KEY_EXISTS:', !!apiKey, 'KEY_LENGTH:', apiKey.length);
-
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
   try {
-    let body = req.body || {};
-    if (typeof body === 'string') {
-      try {
-        body = JSON.parse(body);
-      } catch {}
-    }
-
+    const body = await parseBody(req);
     const payment = body.payment || body;
     const paymentId = payment.identifier || payment.paymentId || payment.id;
     const txid = payment.transaction?.txid || payment.txid;
+
+    console.log('INCOMPLETE HIT', paymentId, { hasTxid: !!txid, status: payment.status });
 
     if (!apiKey) {
       return res.status(500).json({ error: 'PI_API_KEY missing in server environment' });
@@ -50,7 +68,7 @@ export default async function handler(req: any, res: any) {
           body: JSON.stringify({ txid }),
         });
         console.log('Incomplete complete status:', paymentId, r.status);
-      } else if (!payment.status?.developer_approved) {
+      } else if (!payment.status?.developer_completed && !payment.status?.cancelled) {
         action = 'cancel';
         const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
           method: 'POST',

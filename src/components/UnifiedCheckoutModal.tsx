@@ -36,15 +36,13 @@ export const UnifiedCheckoutModal: React.FC<UnifiedCheckoutModalProps> = ({
           if (product?.id) {
             localStorage.setItem(`paid_${product.id}`, 'true');
             localStorage.setItem(`unlocked_${product.id}`, 'true');
-            if (product.slug) {
-              localStorage.setItem(`paid_${product.slug}`, 'true');
-              localStorage.setItem(`unlocked_${product.slug}`, 'true');
-            }
+            window.dispatchEvent(
+              new CustomEvent('piProductUnlocked', { detail: { productId: product.id } })
+            );
           }
-          localStorage.setItem('sirwise_paid', 'true');
-          localStorage.setItem('payment_verified', 'true');
+          setLoading(false);
           if (onToast) onToast('✅ Pi Payment Verified! Access Granted.', 'success');
-          window.location.reload();
+          onClose();
         },
         {
           onCancel: () => setLoading(false),

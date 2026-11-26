@@ -1,4 +1,11 @@
-import { PI_APP_ID, getPiApiUrl, handleIncompletePiPayment } from './piAuth';
+import {
+  PI_APP_ID,
+  ensurePiInit,
+  getPiApiUrl,
+  handleIncompletePiPayment,
+  waitForIncompletePayments,
+} from './piAuth';
+import { recordPurchase } from './purchases';
 
 export const API_BASE = 'https://gasv.store';
 
@@ -13,6 +20,23 @@ export interface PiPaymentLifecycleOptions {
   onError?: (error: any) => void;
 }
 
+function sanitizePiMemo(rawTitle: string): string {
+  const cleaned = (rawTitle || '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const safe = cleaned || 'GOYE Digital Product';
+  return safe.length > 100 ? safe.slice(0, 100).trim() : safe;
+}
+
+function sanitizePiAmount(rawPrice: unknown): number {
+  const parsed = Number(rawPrice);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return Number(parsed.toFixed(7));
+  }
+  return 1;
+}
+
 export async function startPiPayment(
   product: PiPaymentProduct,
   onCompleted?: (txid?: string) => void,
@@ -20,11 +44,14 @@ export async function startPiPayment(
 ): Promise<boolean> {
   if (typeof window === 'undefined' || !window.Pi) {
     console.warn('Pi SDK not loaded - open https://gasv.store inside Pi Browser (Testnet)');
+    if (typeof (window as any).showToast === 'function') {
+      (window as any).showToast('Please open https://gasv.store inside Pi Browser (Testnet).', 'info');
+    }
     return false;
   }
 
   try {
-    await window.Pi.init({ version: '2.0', sandbox: true });
+    await ensurePiInit();
 
     const auth = await window.Pi.authenticate(['username', 'payments'], handleIncompletePiPayment);
     const username = auth?.user?.username || '';
@@ -32,6 +59,8 @@ export async function startPiPayment(
     if (!username) {
       return false;
     }
+
+    await waitForIncompletePayments();
 
     try {
       if (auth.accessToken) localStorage.setItem('pi_access_token', auth.accessToken);
@@ -42,14 +71,16 @@ export async function startPiPayment(
       window.dispatchEvent(new Event('piAuthChanged'));
     } catch {}
 
-    const amount = Number(product.piPrice) > 0 ? Number(product.piPrice) : 1;
+    const amount = sanitizePiAmount(product.piPrice);
+    const memo = sanitizePiMemo(product.title);
+    const productId = product.id || 'product';
 
     await window.Pi.createPayment(
       {
         amount,
-        memo: product.title,
+        memo,
         metadata: {
-          productId: product.id,
+          productId,
           appId: PI_APP_ID,
         },
       },
@@ -77,22 +108,57 @@ export async function startPiPayment(
           }
 
           try {
-            localStorage.setItem(`unlocked_${product.id}`, 'true');
-            localStorage.setItem(`paid_${product.id}`, 'true');
-            localStorage.setItem(`paid_service_${product.id}`, 'true');
-            if (product.id === 'sirwise-academy-full' || product.id === 'academy_bundle') {
+            localStorage.setItem(`unlocked_${productId}`, 'true');
+            localStorage.setItem(`paid_${productId}`, 'true');
+            localStorage.setItem(`paid_service_${productId}`, 'true');
+
+            if (
+              productId === 'sirwise-academy-full' ||
+              productId === 'academy_bundle' ||
+              productId === 'sirwise-certification-programs'
+            ) {
               localStorage.setItem('sirwise_paid', 'true');
               localStorage.setItem('payment_verified', 'true');
               localStorage.setItem('paid_academy_bundle', 'true');
               window.dispatchEvent(new Event('academyPaidAccess'));
             }
+
+            const existingOrders = JSON.parse(localStorage.getItem('live_orders') || '[]');
+            existingOrders.unshift({
+              orderId: txid || paymentId,
+              paymentId,
+              productId,
+              productName: memo,
+              amount,
+              method: 'Pi Network (Testnet)',
+              username,
+              status: 'VERIFIED',
+              date: new Date().toISOString(),
+            });
+            localStorage.setItem('live_orders', JSON.stringify(existingOrders));
+
+            recordPurchase({
+              productId,
+              productName: memo,
+              purchasedAt: new Date().toISOString(),
+              paymentMethod: 'Pi Network',
+              txHash: txid || paymentId,
+              amountUsd: amount,
+            });
+
+            window.dispatchEvent(
+              new CustomEvent('piProductUnlocked', {
+                detail: { productId, txid, paymentId },
+              })
+            );
           } catch {}
 
-          alert('✅ Payment Successful! Access unlocked.');
+          if (typeof (window as any).showToast === 'function') {
+            (window as any).showToast('✅ Payment Successful! Access unlocked.', 'success');
+          }
+
           if (onCompleted) {
             onCompleted(txid);
-          } else {
-            window.location.reload();
           }
         },
         onCancel: (paymentId: string) => {
@@ -105,6 +171,12 @@ export async function startPiPayment(
         },
         onError: (error: any) => {
           console.error('Pi error', error);
+          if (typeof (window as any).showToast === 'function') {
+            (window as any).showToast(
+              `Pi payment error: ${error?.message || 'Please tap LOCK again to retry.'}`,
+              'error'
+            );
+          }
           if (options?.onError) options.onError(error);
         },
       }
@@ -113,6 +185,12 @@ export async function startPiPayment(
     return true;
   } catch (err: any) {
     console.error('Pi error', err);
+    if (typeof (window as any).showToast === 'function') {
+      (window as any).showToast(
+        `Pi payment failed: ${err?.message || 'Please tap LOCK again to retry.'}`,
+        'error'
+      );
+    }
     if (options?.onError) options.onError(err);
     return false;
   }

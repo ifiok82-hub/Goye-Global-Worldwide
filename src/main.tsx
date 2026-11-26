@@ -54,7 +54,7 @@ if (typeof window !== 'undefined' && import.meta.env.PROD) {
 
 const isVercelHost =
   typeof window !== 'undefined' &&
-  /(gasv\.store|vercel\.app|pinet\.com)$/i.test(window.location.hostname);
+  /(gasv\.store|vercel\.app)$/i.test(window.location.hostname);
 
 const rootElement = document.getElementById('root');
 if (rootElement) {

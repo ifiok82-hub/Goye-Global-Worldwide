@@ -100,8 +100,13 @@ export async function processPayment(
       const ref = txid || 'PI-' + Date.now();
       await verifyPayment(product, ref, 'Pi Network', userEmail);
       if (callbacks.onSuccess) callbacks.onSuccess(ref);
-      alert('🎉 Pi Payment Verified! Access Granted.');
-      window.location.reload();
+      if (typeof (window as any).showToast === 'function') {
+        (window as any).showToast('✅ Pi Payment Verified! Access Granted.', 'success');
+      }
+    },
+    {
+      onCancel: () => callbacks.onCancel?.(),
+      onError: () => callbacks.onCancel?.()
     }
   );
 }

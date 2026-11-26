@@ -22,7 +22,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         workbox: {
           maximumFileSizeToCacheInBytes: 5000000,
-          navigateFallbackDenylist: [/^\/api\//]
+          navigateFallbackDenylist: [/^\/api\//, /^\/pi-app-validation\.txt$/, /^\/validation-key\.txt$/]
         },
         devOptions: {
           enabled: false
