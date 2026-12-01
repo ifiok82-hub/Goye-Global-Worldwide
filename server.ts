@@ -24,7 +24,8 @@ import {
   runRetentionCleanup,
   getMigrationReport
 } from './src/lib/firestore-migration.ts';
-import { getServerCatalogPrice, validateServerPaymentAmount } from './api/pi/_catalog.ts';
+import { getServerCatalogPrice, validateServerPaymentAmount } from './src/lib/piCatalog.ts';
+import piUnifiedHandler from './api/pi.ts';
 
 dotenv.config();
 
@@ -674,6 +675,10 @@ app.get('/api/pi-config', (req, res) => {
     status: apiKey ? 'PI_API_KEY configured on server (TESTNET)' : 'PI_API_KEY missing - Set in Environment Variables (TESTNET)',
     timestamp: new Date().toISOString()
   });
+});
+
+app.all('/api/pi', express.json(), (req, res) => {
+  return piUnifiedHandler(req, res);
 });
 
 app.options(['/api/pi/approve', '/api/pi-approve', '/api/pi/complete', '/api/pi-complete', '/api/pi/cancel', '/api/pi-cancel', '/api/pi/incomplete', '/api/pi-incomplete'], (req, res) => {

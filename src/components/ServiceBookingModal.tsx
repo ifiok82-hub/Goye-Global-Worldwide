@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Specialization } from '../data/specializations';
 import { X, Clock, Sparkles, ArrowRight, MessageSquare } from 'lucide-react';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface ServiceBookingModalProps {
@@ -36,7 +36,7 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
   const handlePiPay = async () => {
     setIsProcessing(true);
-    const ok = await executePiPayment(
+    const ok = await startPiPayment(
       {
         id: service.id,
         title: `Booking: ${service.title}`,
@@ -240,15 +240,18 @@ Please commence digital specialization.`;
 
             <button
               type="button"
-              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                e.currentTarget.style.background = '#00ff00';
+                e.currentTarget.textContent = 'TAPPED - OPENING...';
+                console.log('LOCK TAPPED', service.id);
                 handlePiPay();
               }}
               className="w-full bg-[#FFD700] hover:bg-yellow-400 text-black font-black uppercase text-sm tracking-wider py-4 rounded-xl transition flex items-center justify-center gap-2 shadow-lg cursor-pointer"
             >
-              <span>{isProcessing ? 'Processing in Pi Wallet...' : `🔒 LOCK - ${finalPiPrice} Pi`}</span>
+              {isProcessing ? 'TAPPED - OPENING...' : `🔒 LOCK - ${finalPiPrice} Pi`}
             </button>
 
             <button

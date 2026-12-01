@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GOYE_SERVICES, GoyeService } from '../data/goyeServices';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface GoyeServiceDetailPageProps {
@@ -43,7 +43,7 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
       return;
     }
 
-    await executePiPayment(
+    await startPiPayment(
       {
         id: service.id,
         title: service.title,
@@ -71,7 +71,7 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
         </button>
 
         {/* Card: SHOW ONLY Image + Title + Button */}
-        <div className="bg-[#0e0e0e] border border-zinc-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
+        <div style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }} className="bg-[#0e0e0e] border border-zinc-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
           {/* 1. Image with LOCKED ACCESS Badge */}
           <div className="relative w-full rounded-2xl overflow-hidden shadow-lg border border-zinc-800 bg-zinc-950">
             <ProductGradientImage
@@ -94,18 +94,36 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
 
           {/* 3. Button: 🔒 LOCK - 2 Pi */}
           <div className="pt-2 space-y-3">
-            <button
-              type="button"
-              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                handleAction();
-              }}
-              className="w-full py-4 rounded-xl font-black text-sm uppercase tracking-wider shadow-lg bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20 active:scale-95 transition cursor-pointer"
-            >
-              {hasPaidAccess ? '✅ ACCESS NOW' : `🔒 LOCK - ${servicePrice} Pi`}
-            </button>
+            {hasPaidAccess ? (
+              <button
+                type="button"
+                style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleAction();
+                }}
+                className="w-full py-4 rounded-xl font-black text-sm uppercase tracking-wider shadow-lg bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20 active:scale-95 transition cursor-pointer"
+              >
+                ✅ ACCESS NOW
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.style.background = '#00ff00';
+                  e.currentTarget.textContent = 'TAPPED - OPENING...';
+                  console.log('LOCK TAPPED', service.id);
+                  handleAction();
+                }}
+                style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                className="w-full py-4 rounded-xl font-black text-sm uppercase tracking-wider shadow-lg bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20 active:scale-95 transition cursor-pointer"
+              >
+                🔒 LOCK - {servicePrice} Pi
+              </button>
+            )}
 
             <a
               href={`https://wa.me/2348033584736?text=Hello%20GOYE%20DIGITAL,%20I%20am%20interested%20in%20${encodeURIComponent(service.title)}.`}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import jsPDF from 'jspdf';
 import { Download, Lock } from 'lucide-react';
+import { startPiPayment } from '../lib/piPayment';
 
 export default function CertificateGenerator({ isCompleted, isActiveStudent, userProfile, onPay, onToast }: any) {
   const [isGenerating, setIsGenerating] = useState(false);
@@ -101,18 +102,20 @@ export default function CertificateGenerator({ isCompleted, isActiveStudent, use
 
   if (!isActiveStudent) {
     return (
-      <div className="flex flex-col items-center justify-center mt-8">
+      <div style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }} className="flex flex-col items-center justify-center mt-8">
         <button 
           type="button"
-          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (onPay) onPay();
+            e.currentTarget.style.background = '#00ff00';
+            e.currentTarget.textContent = 'TAPPED - OPENING...';
+            console.log('LOCK TAPPED', 'academy_bundle');
+            startPiPayment({ id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 });
           }}
+          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
           className="bg-[#FFD700] text-black font-black py-4 px-8 rounded-xl flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Lock size={24} />
           🔒 LOCK - 2 Pi
         </button>
         <p className="text-gray-500 text-xs mt-2 text-center">Complete 2 Pi access to claim your certificate</p>

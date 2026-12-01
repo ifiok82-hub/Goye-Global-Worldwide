@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, MessageSquare, Mail, Globe, ShieldCheck, Heart, QrCode } from 'lucide-react';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 
 interface GoyeFooterProps {
   setTab: (tab: string) => void;
@@ -17,7 +17,7 @@ export const GoyeFooter: React.FC<GoyeFooterProps> = ({
   const handleFooterTestPayment = async () => {
     setTestingPi(true);
     try {
-      await executePiPayment(
+      await startPiPayment(
         { id: 'test', title: 'Pi Test Payment (1.0 Pi)', piPrice: 1.0 },
         () => setTestingPi(false),
         {
@@ -176,16 +176,18 @@ export const GoyeFooter: React.FC<GoyeFooterProps> = ({
 
             <button
               type="button"
-              disabled={testingPi}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                e.currentTarget.style.background = '#00ff00';
+                e.currentTarget.textContent = 'TAPPED - OPENING...';
+                console.log('LOCK TAPPED', 'test');
                 handleFooterTestPayment();
               }}
-              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-              className="w-full py-2.5 px-3 rounded-xl bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-[11px] uppercase tracking-wider transition cursor-pointer disabled:opacity-60 shadow-md shadow-yellow-500/20"
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+              className="w-full py-2.5 px-3 rounded-xl bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-[11px] uppercase tracking-wider transition cursor-pointer shadow-md shadow-yellow-500/20"
             >
-              {testingPi ? 'Processing Pi Test...' : '🔒 Pi Test Payment (1.0 Pi)'}
+              {testingPi ? 'TAPPED - OPENING...' : '🔒 Pi Test Payment (1.0 Pi)'}
             </button>
 
             {/* Support Box */}

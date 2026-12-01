@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 export interface ProductItem {
@@ -53,7 +53,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
   const prodName = product.name || product.title || 'Digital Product';
 
   const handlePiPayment = (prod: { id: string; title: string; piPrice: number }) => {
-    executePiPayment(prod, () => {
+    startPiPayment(prod, () => {
       localStorage.setItem(`paid_${prod.id}`, 'true');
       localStorage.setItem(`unlocked_${prod.id}`, 'true');
       setIsLocked(false);
@@ -61,7 +61,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
   };
 
   return (
-    <div className="bg-[#0e0e0e] rounded-2xl p-5 flex flex-col justify-between border border-zinc-800 shadow-xl">
+    <div style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }} className="bg-[#0e0e0e] rounded-2xl p-5 flex flex-col justify-between border border-zinc-800 shadow-xl">
       {/* 1. Image with LOCKED ACCESS Badge */}
       <div className="relative w-full rounded-[16px] overflow-hidden shadow-lg border border-zinc-800 bg-zinc-950 mb-4">
         <ProductGradientImage
@@ -84,26 +84,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
       </h3>
 
       {/* 3. Button: Click directly triggers Pi payment */}
-      <button
-        type="button"
-        style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!isLocked) {
+      {isLocked ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.style.background = '#00ff00';
+            e.currentTarget.textContent = 'TAPPED - OPENING...';
+            console.log('LOCK TAPPED', product.id);
+            handlePiPayment({ id: product.id, title: prodName, piPrice: finalPiPrice });
+          }}
+          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+          className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
+        >
+          🔒 LOCK - {finalPiPrice} Pi
+        </button>
+      ) : (
+        <button
+          type="button"
+          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
             if (product.downloadUrl) {
               window.location.href = product.downloadUrl;
             } else if (onSelect) {
               onSelect(product);
             }
-          } else {
-            handlePiPayment({ id: product.id, title: prodName, piPrice: finalPiPrice });
-          }
-        }}
-        className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
-      >
-        <span>{isLocked ? `🔒 LOCK - ${finalPiPrice} Pi` : '✅ ACCESS NOW'}</span>
-      </button>
+          }}
+          className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
+        >
+          ✅ ACCESS NOW
+        </button>
+      )}
     </div>
   );
 };

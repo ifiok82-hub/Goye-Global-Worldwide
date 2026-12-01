@@ -104,3 +104,39 @@ export function getServerCatalogPrice(productId?: string | null): number | null 
   }
   return null;
 }
+
+export function validateServerPaymentAmount(
+  productId: string | undefined | null,
+  piAmount: unknown
+): { valid: boolean; expected: number | null; actual: number | null; error: string | null } {
+  const expected = getServerCatalogPrice(productId);
+  if (expected === null) {
+    return {
+      valid: false,
+      expected: null,
+      actual: Number.isFinite(Number(piAmount)) ? Number(piAmount) : null,
+      error: `Unknown product "${productId || ''}" in server catalog`,
+    };
+  }
+
+  const actual = Number(piAmount);
+  if (!Number.isFinite(actual) || actual <= 0) {
+    return {
+      valid: false,
+      expected,
+      actual: null,
+      error: 'Invalid payment amount returned from Pi API',
+    };
+  }
+
+  if (Math.abs(actual - expected) > 0.00001) {
+    return {
+      valid: false,
+      expected,
+      actual,
+      error: `Amount mismatch for ${productId}: expected ${expected} Pi, got ${actual} Pi`,
+    };
+  }
+
+  return { valid: true, expected, actual, error: null };
+}

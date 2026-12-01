@@ -7,7 +7,7 @@ export default function AdminSettings() {
 
   const checkHealth = () => {
     setPiServerKeyConfigured(null);
-    fetch('/api/pi/approve')
+    fetch('/api/pi?action=health')
       .then((r) => r.json())
       .then((d) => {
         setPiServerKeyConfigured(Boolean(d?.hasKey));

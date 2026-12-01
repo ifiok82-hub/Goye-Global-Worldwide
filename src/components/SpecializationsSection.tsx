@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SPECIALIZATIONS, Specialization } from '../data/specializations';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface SpecializationsSectionProps {
@@ -34,7 +34,7 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
     : SPECIALIZATIONS.filter(s => s.category === selectedFilter);
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
-    executePiPayment(product, () => {
+    startPiPayment(product, () => {
       setUnlockTick((t) => t + 1);
     });
   };
@@ -82,6 +82,7 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
           return (
             <div
               key={spec.id}
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }}
               className="bg-[#0e0e0e] rounded-2xl p-5 flex flex-col justify-between border border-zinc-800 shadow-xl"
             >
               {/* 1. Image with LOCKED ACCESS Badge */}
@@ -106,22 +107,36 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
               </h3>
 
               {/* 3. Button */}
-              <button
-                type="button"
-                style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (hasPaidAccess) {
+              {hasPaidAccess ? (
+                <button
+                  type="button"
+                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                     onSelectService(spec);
-                  } else {
+                  }}
+                  className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
+                >
+                  ✅ ACCESS NOW
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.style.background = '#00ff00';
+                    e.currentTarget.textContent = 'TAPPED - OPENING...';
+                    console.log('LOCK TAPPED', spec.id);
                     handlePiPayment({ id: spec.id, title: spec.title, piPrice: spec.piPrice });
-                  }
-                }}
-                className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
-              >
-                <span>{hasPaidAccess ? '✅ ACCESS NOW' : `🔒 LOCK - ${spec.piPrice} Pi`}</span>
-              </button>
+                  }}
+                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                  className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
+                >
+                  🔒 LOCK - {spec.piPrice} Pi
+                </button>
+              )}
             </div>
           );
         })}

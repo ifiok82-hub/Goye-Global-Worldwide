@@ -81,7 +81,14 @@ export function getCurrentUser() {
   return null;
 }
 
-export function getPiApiUrl(path: '/api/pi/approve' | '/api/pi/complete' | '/api/pi/cancel' | '/api/pi/incomplete'): string {
+export type PiApiPath =
+  | '/api/pi?action=health'
+  | '/api/pi?action=approve'
+  | '/api/pi?action=complete'
+  | '/api/pi?action=cancel'
+  | '/api/pi?action=incomplete';
+
+export function getPiApiUrl(path: PiApiPath): string {
   if (typeof window !== 'undefined') {
     const { hostname, origin } = window.location;
     if (
@@ -131,10 +138,10 @@ export async function handleIncompletePiPayment(payment: any): Promise<void> {
 
   const task = (async () => {
     try {
-      await fetch(getPiApiUrl('/api/pi/incomplete'), {
+      await fetch(getPiApiUrl('/api/pi?action=incomplete'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ payment }),
+        body: JSON.stringify({ action: 'incomplete', payment }),
       });
     } catch (e) {
       console.log('Incomplete payment handling error:', e);

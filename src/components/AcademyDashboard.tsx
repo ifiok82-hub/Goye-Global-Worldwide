@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { GraduationCap, CheckCircle, Circle, Play, Lock, ChevronRight, Globe, Award, ShieldCheck, DollarSign, Download, Sparkles, X, FileText, Video, BookOpen, ExternalLink, HelpCircle, CreditCard, Send, Mail } from 'lucide-react';
 import CertificateGenerator from './CertificateGenerator';
 import VideoModalPlayer from './VideoModalPlayer';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 
 const showToast = (msg: string, type?: string) => {
   if (typeof (window as any).showToast === 'function') {
@@ -295,7 +295,7 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
 
   // Pi Network is the single payment method
   const handlePiPayment = async (product = { id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 }) => {
-    await executePiPayment(product, () => {
+    await startPiPayment(product, () => {
       localStorage.setItem('sirwise_paid', 'true');
       localStorage.setItem('payment_verified', 'true');
       localStorage.setItem('paid_academy_bundle', 'true');
@@ -415,9 +415,12 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
+                  e.currentTarget.style.background = '#00ff00';
+                  e.currentTarget.textContent = 'TAPPED - OPENING...';
+                  console.log('LOCK TAPPED', 'academy_bundle');
                   handlePiPayment({ id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 });
                 }}
-                style={{ width: '100%', height: '56px', background: '#FFD700', color: 'black', borderRadius: '12px', fontWeight: '900', fontSize: '17px', cursor: 'pointer', border: 'none', position: 'relative', zIndex: 10, pointerEvents: 'auto' }}
+                style={{ width: '100%', height: '56px', background: '#FFD700', color: 'black', borderRadius: '12px', fontWeight: '900', fontSize: '17px', cursor: 'pointer', border: 'none', position: 'relative', zIndex: 9999, pointerEvents: 'auto', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
               >
                 🔒 LOCK - 2 Pi
               </button>
@@ -444,9 +447,12 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              e.currentTarget.style.background = '#00ff00';
+              e.currentTarget.textContent = 'TAPPED - OPENING...';
+              console.log('LOCK TAPPED', 'academy_bundle');
               handlePiPayment({ id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 });
             }}
-            style={{ width: '100%', maxWidth: '360px', height: '54px', background: '#FFD700', color: 'black', borderRadius: '14px', fontWeight: '900', fontSize: '16px', cursor: 'pointer', border: 'none', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 10, pointerEvents: 'auto' }}
+            style={{ width: '100%', maxWidth: '360px', height: '54px', background: '#FFD700', color: 'black', borderRadius: '14px', fontWeight: '900', fontSize: '16px', cursor: 'pointer', border: 'none', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 9999, pointerEvents: 'auto', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
           >
             🔒 LOCK - 2 Pi
           </button>
@@ -479,6 +485,7 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
           return (
             <div 
               key={mod.id} 
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }}
               className="bg-[#111] rounded-2xl p-5 md:p-6 transition-all shadow-lg border border-zinc-800"
             >
               <div className="flex justify-between items-start mb-3">
@@ -497,13 +504,16 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
                 {!hasCourseAccess ? (
                   <button 
                     type="button"
-                    style={{ position: 'relative', zIndex: 10, pointerEvents: 'auto', cursor: 'pointer' }}
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      e.currentTarget.style.background = '#00ff00';
+                      e.currentTarget.textContent = 'TAPPED - OPENING...';
+                      console.log('LOCK TAPPED', `academy_bundle_${mod.id}`);
                       handlePiPayment({ id: 'academy_bundle', title: mod.title, piPrice: 2 });
                     }}
-                    className="w-full py-3.5 bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider rounded-xl transition cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full py-3.5 bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-2"
                   >
                     🔒 LOCK - 2 Pi
                   </button>
@@ -617,10 +627,13 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    e.currentTarget.style.background = '#00ff00';
+                    e.currentTarget.textContent = 'TAPPED - OPENING...';
+                    console.log('LOCK TAPPED', 'academy_bundle');
                     setActiveModule(null);
                     handlePiPayment({ id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 });
                   }}
-                  style={{ background: '#FFD700', color: '#000', padding: '16px 24px', fontWeight: '900', borderRadius: '14px', width: '100%', cursor: 'pointer', fontSize: '13px', border: 'none', position: 'relative', zIndex: 10, pointerEvents: 'auto' }}
+                  style={{ background: '#FFD700', color: '#000', padding: '16px 24px', fontWeight: '900', borderRadius: '14px', width: '100%', cursor: 'pointer', fontSize: '13px', border: 'none', position: 'relative', zIndex: 9999, pointerEvents: 'auto', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
                 >
                   🔒 LOCK - 2 Pi
                 </button>

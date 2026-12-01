@@ -132,22 +132,6 @@ nav button {
   pointer-events: auto !important;
 }
 
-.bottom-nav {
-  position: fixed !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  height: 80px !important;
-  background: #0a0a0a !important;
-  border-top: 1px solid #222 !important;
-  z-index: 100 !important;
-  display: flex !important;
-  justify-content: space-around !important;
-  align-items: center !important;
-  overflow-x: auto !important;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
 .qr-container {
   max-width: 280px !important;
   width: 90% !important;

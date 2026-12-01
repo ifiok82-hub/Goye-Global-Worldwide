@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, ShieldCheck } from 'lucide-react';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 
 interface UnifiedCheckoutModalProps {
   product: any;
@@ -26,7 +26,7 @@ export const UnifiedCheckoutModal: React.FC<UnifiedCheckoutModalProps> = ({
   const handlePiPayment = async () => {
     setLoading(true);
     try {
-      await executePiPayment(
+      await startPiPayment(
         {
           id: product?.id || 'product',
           title: productName,
@@ -107,15 +107,18 @@ export const UnifiedCheckoutModal: React.FC<UnifiedCheckoutModalProps> = ({
         {/* Action Button */}
         <button
           type="button"
-          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
+          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            e.currentTarget.style.background = '#00ff00';
+            e.currentTarget.textContent = 'TAPPED - OPENING...';
+            console.log('LOCK TAPPED', product?.id || 'product');
             handlePiPayment();
           }}
           className="w-full py-4 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20 active:scale-95 transition cursor-pointer"
         >
-          {loading ? 'Connecting to Pi...' : `🔒 LOCK - ${piPrice} Pi`}
+          {loading ? 'TAPPED - OPENING...' : `🔒 LOCK - ${piPrice} Pi`}
         </button>
 
       </div>

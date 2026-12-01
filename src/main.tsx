@@ -23,8 +23,12 @@ declare global {
 import { ensurePiInit, isPiEnvironment } from './lib/piAuth';
 
 // Pi SDK Initialization (only inside Pi Browser / Pi App Studio host)
-if (typeof window !== 'undefined' && window.Pi && isPiEnvironment()) {
-  ensurePiInit().catch((e) => console.warn('Pi init error:', e));
+try {
+  if (typeof window !== 'undefined' && window.Pi && isPiEnvironment()) {
+    ensurePiInit().catch((e) => console.warn('Pi init error:', e));
+  }
+} catch (e) {
+  console.warn('Pi init wrapper error:', e);
 }
 
 // Service Worker cleanup

@@ -28,11 +28,12 @@ export default function App() {
   const env = getPaymentEnvironment();
   // Clear any stale payment IDs on page load and catch global JS errors
   useEffect(() => {
-    autoLoginWithPi();
-    const onError = (e: ErrorEvent) => {
-      console.error('APP ERROR', e.message);
+    const onFatalError = (e: ErrorEvent) => {
+      document.body.style.border = '5px solid red';
+      console.error('APP FATAL', e.message);
     };
-    window.addEventListener('error', onError);
+    window.addEventListener('error', onFatalError);
+    autoLoginWithPi();
     try {
       localStorage.removeItem('pi_payment_id');
       localStorage.removeItem('paymentId');
@@ -41,7 +42,7 @@ export default function App() {
       sessionStorage.removeItem('paymentId');
     } catch {}
     return () => {
-      window.removeEventListener('error', onError);
+      window.removeEventListener('error', onFatalError);
     };
   }, []);
   const isPiBrowserMode = env === 'PI_BROWSER';

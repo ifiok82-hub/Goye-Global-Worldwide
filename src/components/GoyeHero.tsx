@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface GoyeHeroProps {
@@ -39,7 +39,7 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
   };
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
-    executePiPayment(product, () => {
+    startPiPayment(product, () => {
       if (product.id === 'academy_bundle' || product.id === 'sirwise-academy-full') {
         localStorage.setItem('sirwise_paid', 'true');
         localStorage.setItem('paid_academy_bundle', 'true');
@@ -84,7 +84,7 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left max-w-6xl mx-auto mt-10">
             
             {/* Track 1: AI Training & Prompt Engineering */}
-            <div className="group bg-[#0e0e0e] hover:bg-[#131313] rounded-2xl border border-zinc-800 hover:border-[#FFD700] transition duration-300 flex flex-col justify-between shadow-xl overflow-hidden">
+            <div style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }} className="group bg-[#0e0e0e] hover:bg-[#131313] rounded-2xl border border-zinc-800 hover:border-[#FFD700] transition duration-300 flex flex-col justify-between shadow-xl">
               <div>
                 <div className="p-3">
                   <div className="relative w-full rounded-[16px] overflow-hidden shadow-lg border border-zinc-800 bg-zinc-950">
@@ -109,27 +109,41 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
               </div>
 
               <div className="p-4 pt-0">
-                <button 
-                  type="button"
-                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (isAcademyPaid) {
+                {isAcademyPaid ? (
+                  <button
+                    type="button"
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
                       handleScrollToAcademy();
-                    } else {
+                    }}
+                    className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
+                  >
+                    ✅ ACCESS NOW
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget.style.background = '#00ff00';
+                      e.currentTarget.textContent = 'TAPPED - OPENING...';
+                      console.log('LOCK TAPPED', 'academy_bundle');
                       handlePiPayment({ id: 'academy_bundle', title: 'AI Training & Solutions (Academy)', piPrice: 2 });
-                    }
-                  }}
-                  className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
-                >
-                  <span>{isAcademyPaid ? '✅ ACCESS NOW' : '🔒 LOCK - 2 Pi'}</span>
-                </button>
+                    }}
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                    className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
+                  >
+                    🔒 LOCK - 2 Pi
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Track 2: DeFi Yield Farming & Risk Management */}
-            <div className="group bg-[#0e0e0e] hover:bg-[#131313] rounded-2xl border border-zinc-800 hover:border-[#FFD700] transition duration-300 flex flex-col justify-between shadow-xl overflow-hidden">
+            <div style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }} className="group bg-[#0e0e0e] hover:bg-[#131313] rounded-2xl border border-zinc-800 hover:border-[#FFD700] transition duration-300 flex flex-col justify-between shadow-xl">
               <div>
                 <div className="p-3">
                   <div className="relative w-full rounded-[16px] overflow-hidden shadow-lg border border-zinc-800 bg-zinc-950">
@@ -154,27 +168,41 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
               </div>
 
               <div className="p-4 pt-0">
-                <button 
-                  type="button"
-                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (isAcademyPaid) {
+                {isAcademyPaid ? (
+                  <button
+                    type="button"
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
                       handleScrollToAcademy();
-                    } else {
+                    }}
+                    className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
+                  >
+                    ✅ ACCESS NOW
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget.style.background = '#00ff00';
+                      e.currentTarget.textContent = 'TAPPED - OPENING...';
+                      console.log('LOCK TAPPED', 'academy_bundle');
                       handlePiPayment({ id: 'academy_bundle', title: 'DeFi Yield Farming (Academy)', piPrice: 2 });
-                    }
-                  }}
-                  className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
-                >
-                  <span>{isAcademyPaid ? '✅ ACCESS NOW' : '🔒 LOCK - 2 Pi'}</span>
-                </button>
+                    }}
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                    className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
+                  >
+                    🔒 LOCK - 2 Pi
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Track 3: Smart Contract Development & Architecture */}
-            <div className="group bg-[#0e0e0e] hover:bg-[#131313] rounded-2xl border border-zinc-800 hover:border-[#FFD700] transition duration-300 flex flex-col justify-between shadow-xl overflow-hidden">
+            <div style={{ pointerEvents: 'auto', position: 'relative', zIndex: 1 }} className="group bg-[#0e0e0e] hover:bg-[#131313] rounded-2xl border border-zinc-800 hover:border-[#FFD700] transition duration-300 flex flex-col justify-between shadow-xl">
               <div>
                 <div className="p-3">
                   <div className="relative w-full rounded-[16px] overflow-hidden shadow-lg border border-zinc-800 bg-zinc-950">
@@ -199,22 +227,36 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
               </div>
 
               <div className="p-4 pt-0">
-                <button 
-                  type="button"
-                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (isAcademyPaid) {
+                {isAcademyPaid ? (
+                  <button
+                    type="button"
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
                       handleScrollToAcademy();
-                    } else {
+                    }}
+                    className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
+                  >
+                    ✅ ACCESS NOW
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget.style.background = '#00ff00';
+                      e.currentTarget.textContent = 'TAPPED - OPENING...';
+                      console.log('LOCK TAPPED', 'academy_bundle');
                       handlePiPayment({ id: 'academy_bundle', title: 'Smart Contract Development (Academy)', piPrice: 2 });
-                    }
-                  }}
-                  className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 cursor-pointer active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
-                >
-                  <span>{isAcademyPaid ? '✅ ACCESS NOW' : '🔒 LOCK - 2 Pi'}</span>
-                </button>
+                    }}
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+                    className="bg-[#FFD700] text-black hover:bg-yellow-400 text-xs font-black uppercase tracking-wider w-full py-3.5 rounded-xl transition duration-200 active:scale-[0.98] flex items-center justify-center shadow-md shadow-yellow-500/10 border-2 border-yellow-300"
+                  >
+                    🔒 LOCK - 2 Pi
+                  </button>
+                )}
               </div>
             </div>
 

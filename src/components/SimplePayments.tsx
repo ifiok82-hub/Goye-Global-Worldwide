@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getPiPrice } from '../utils/paymentAdapter';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 
 export default function SimplePayments({
   price,
@@ -21,7 +21,7 @@ export default function SimplePayments({
     e.stopPropagation();
     setProcessing(true);
     try {
-      await executePiPayment(
+      await startPiPayment(
         { id: productId, title: productTitle, piPrice: finalPi },
         (txid) => {
           setProcessing(false);
@@ -46,11 +46,16 @@ export default function SimplePayments({
 
       <button
         type="button"
-        style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
-        onClick={handlePay}
+        style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+        onClick={(e) => {
+          e.currentTarget.style.background = '#00ff00';
+          e.currentTarget.textContent = 'TAPPED - OPENING...';
+          console.log('LOCK TAPPED', productId);
+          handlePay(e);
+        }}
         className="w-full py-4 bg-[#FFD700] text-black font-black rounded-xl hover:bg-yellow-400 uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer shadow-lg"
       >
-        <span>🔒</span> {processing ? 'Connecting to Pi...' : `LOCK - ${finalPi} Pi`}
+        {processing ? 'TAPPED - OPENING...' : `🔒 LOCK - ${finalPi} Pi`}
       </button>
       <p className="text-[11px] text-gray-400 text-center">Strictly Pi Network Payment Protocol Active</p>
     </div>

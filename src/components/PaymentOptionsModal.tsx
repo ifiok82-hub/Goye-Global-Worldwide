@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getPiPrice } from '../utils/paymentAdapter';
-import { executePiPayment } from '../lib/piPayment';
+import { startPiPayment } from '../lib/piPayment';
 
 interface PaymentOptionsModalProps {
   onClose: () => void;
@@ -15,7 +15,7 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
   const handlePiPay = async () => {
     setLoading(true);
     try {
-      await executePiPayment(
+      await startPiPayment(
         {
           id: product?.id || 'product',
           title: productName,
@@ -81,6 +81,9 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            e.currentTarget.style.background = '#00ff00';
+            e.currentTarget.textContent = 'TAPPED - OPENING...';
+            console.log('LOCK TAPPED', product?.id || 'product');
             handlePiPay();
           }}
           style={{
@@ -95,11 +98,14 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
             cursor: 'pointer',
             marginBottom: '12px',
             position: 'relative',
-            zIndex: 10,
-            pointerEvents: 'auto'
+            zIndex: 9999,
+            pointerEvents: 'auto',
+            touchAction: 'manipulation',
+            userSelect: 'none',
+            WebkitTapHighlightColor: 'transparent'
           }}
         >
-          {loading ? 'Connecting to Pi...' : `🔒 LOCK - ${piPrice} Pi`}
+          {loading ? 'TAPPED - OPENING...' : `🔒 LOCK - ${piPrice} Pi`}
         </button>
 
         <button
