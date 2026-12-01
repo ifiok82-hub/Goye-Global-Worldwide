@@ -8,6 +8,7 @@ const readPiUsername = (): string | null => {
 
 export default function PiLoginButton() {
   const [user, setUser] = useState<string | null>(readPiUsername);
+  const [connecting, setConnecting] = useState(false);
 
   useEffect(() => {
     const syncAuth = () => {
@@ -23,11 +24,21 @@ export default function PiLoginButton() {
   }, []);
 
   const handleLogin = async () => {
-    const verified = await loginWithPi({ silent: false });
-    if (verified?.username) {
-      setUser(verified.username);
-    } else {
-      console.log('Pi badge sign-in unavailable or dismissed; payment buttons remain usable inside Pi Browser');
+    if (connecting) return;
+    setConnecting(true);
+    try {
+      const verified = await loginWithPi({
+        silent: false,
+        scopes: ['username', 'payments'],
+      });
+      if (verified?.username) {
+        setUser(verified.username);
+        if (typeof (window as any).showToast === 'function') {
+          (window as any).showToast(`✅ Signed in as @${verified.username}`, 'success');
+        }
+      }
+    } finally {
+      setConnecting(false);
     }
   };
 
@@ -50,10 +61,11 @@ export default function PiLoginButton() {
   return (
     <button
       type="button"
+      disabled={connecting}
       onClick={handleLogin}
-      className="w-full bg-[#FFD700] hover:bg-yellow-400 text-black font-black uppercase text-sm tracking-widest py-3.5 px-4 cursor-pointer transition active:scale-[0.99]"
+      className="w-full bg-[#FFD700] hover:bg-yellow-400 disabled:opacity-75 text-black font-black uppercase text-sm tracking-widest py-3.5 px-4 cursor-pointer transition active:scale-[0.99]"
     >
-      Sign in with Pi
+      {connecting ? 'Opening Pi Authentication...' : 'Sign in with Pi'}
     </button>
   );
 }

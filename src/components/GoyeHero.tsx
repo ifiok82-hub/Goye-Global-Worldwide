@@ -61,15 +61,19 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
           <div className="flex flex-col gap-3 mb-8">
             <button 
               type="button"
-              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
+                e.currentTarget.style.background = '#00ff00';
+                e.currentTarget.textContent = 'TAPPED - OPENING...';
+                console.log('LOCK TAPPED', 'ai-starter-tripwire');
                 handlePiPayment({ id: 'ai-starter-tripwire', title: 'AI Starter & Global Travel Pass', piPrice: 1 });
               }}
               className="bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs sm:text-sm py-4 px-6 sm:px-8 rounded-2xl mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(255,215,0,0.35)] transition active:scale-95 cursor-pointer border-2 border-yellow-200 max-w-full"
             >
-              <span>Get the AI Starter & Global Travel Pass for 1 Pi</span>
+              Get the AI Starter & Global Travel Pass for 1 Pi
             </button>
           </div>
           
@@ -128,6 +132,7 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
                       e.currentTarget.style.background = '#00ff00';
                       e.currentTarget.textContent = 'TAPPED - OPENING...';
                       console.log('LOCK TAPPED', 'academy_bundle');
@@ -187,6 +192,7 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
                       e.currentTarget.style.background = '#00ff00';
                       e.currentTarget.textContent = 'TAPPED - OPENING...';
                       console.log('LOCK TAPPED', 'academy_bundle');
@@ -246,6 +252,7 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
                       e.currentTarget.style.background = '#00ff00';
                       e.currentTarget.textContent = 'TAPPED - OPENING...';
                       console.log('LOCK TAPPED', 'academy_bundle');

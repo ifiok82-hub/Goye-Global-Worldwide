@@ -126,6 +126,7 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
                     e.currentTarget.style.background = '#00ff00';
                     e.currentTarget.textContent = 'TAPPED - OPENING...';
                     console.log('LOCK TAPPED', spec.id);

@@ -244,6 +244,7 @@ Please commence digital specialization.`;
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
                 e.currentTarget.style.background = '#00ff00';
                 e.currentTarget.textContent = 'TAPPED - OPENING...';
                 console.log('LOCK TAPPED', service.id);

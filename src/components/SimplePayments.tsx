@@ -48,6 +48,7 @@ export default function SimplePayments({
         type="button"
         style={{ pointerEvents: 'auto', position: 'relative', zIndex: 9999, cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
         onClick={(e) => {
+          e.currentTarget.dataset.origLabel = e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
           e.currentTarget.style.background = '#00ff00';
           e.currentTarget.textContent = 'TAPPED - OPENING...';
           console.log('LOCK TAPPED', productId);

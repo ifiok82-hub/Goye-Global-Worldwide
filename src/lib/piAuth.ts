@@ -11,9 +11,25 @@ const API_BASE = 'https://gasv.store';
 
 let sessionToken: string | null = null;
 let currentUser: { uid: string; username: string } | null = null;
-let piInitPromise: Promise<void> | null = null;
+let piInitPromise: Promise<boolean> | null = null;
 let inFlightAuthPromise: Promise<{ uid: string; username: string } | null> | null = null;
+let inFlightAuthStartedAt = 0;
 let inFlightIncompletePromise: Promise<void> | null = null;
+
+export function isEmbeddedInPiHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.parent !== window) return true;
+    if ((window as any).__PI__ || (window as any).ReactNativeWebView) return true;
+    const origins = window.location.ancestorOrigins ? Array.from(window.location.ancestorOrigins) : [];
+    if (origins.some((o) => /minepi\.com|pinet\.com|pi\.app|piappengine\.com/i.test(o))) return true;
+    const ref = document.referrer || '';
+    if (/minepi\.com|pinet\.com|pi\.app|piappengine\.com/i.test(ref)) return true;
+  } catch {
+    return true;
+  }
+  return false;
+}
 
 export function isPiEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
@@ -43,6 +59,30 @@ export function isPiEnvironment(): boolean {
   return false;
 }
 
+export async function waitForPiSdk(maxWaitMs = 2000): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (window.Pi) return true;
+
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 50));
+    if (window.Pi) return true;
+  }
+  return !!window.Pi;
+}
+
+export function hasLivePiPaymentsSession(): boolean {
+  if (typeof window === 'undefined' || !window.Pi) return false;
+  const scopes = window.Pi.consentedScopes;
+  return Boolean(
+    window.Pi.initialized &&
+      window.Pi.authenticated &&
+      Array.isArray(scopes) &&
+      scopes.includes('payments') &&
+      window.Pi.api?.accessToken
+  );
+}
+
 export async function ensurePiInit(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   try {
@@ -56,17 +96,36 @@ export async function ensurePiInit(): Promise<boolean> {
     sessionStorage.removeItem('paymentId');
     sessionStorage.removeItem('pi_payment_in_progress');
   } catch {}
-  if (!window.Pi) return false;
+
+  const sdkReady = await waitForPiSdk(2000);
+  if (!sdkReady || !window.Pi) return false;
+
+  if (window.Pi.initialized) {
+    return true;
+  }
+
   if (!piInitPromise) {
-    piInitPromise = Promise.resolve()
-      .then(() => window.Pi.init({ version: '2.0', sandbox: true }))
-      .catch((err) => {
+    piInitPromise = (async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        console.log('[PI] 1. Initializing Pi SDK (Testnet sandbox: true)');
+        await Promise.race([
+          Promise.resolve(window.Pi.init({ version: '2.0', sandbox: true })),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Pi.init timed out')), 5000);
+          }),
+        ]);
+        return Boolean(window.Pi.initialized);
+      } catch (err) {
         piInitPromise = null;
         throw err;
-      });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    })();
   }
-  await piInitPromise;
-  return true;
+
+  return await piInitPromise;
 }
 
 export function getSessionToken() {
@@ -122,11 +181,17 @@ export async function authenticatePiWithTimeout(
   timeoutMs = 60000
 ): Promise<any> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  console.log('[PI] 2. Requesting Pi.authenticate scopes:', scopes);
   try {
     return await Promise.race([
       window.Pi.authenticate(scopes, handleIncompletePiPayment),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Pi authenticate timed out after 60s')), timeoutMs);
+        timer = setTimeout(() => {
+          const hint = isEmbeddedInPiHost()
+            ? 'Pi Wallet confirmation timed out — tap again inside Pi Browser'
+            : 'Pi popup did not respond — open https://gasv.store inside Pi Browser App / sandbox.minepi.com';
+          reject(new Error(hint));
+        }, timeoutMs);
       }),
     ]);
   } finally {
@@ -139,6 +204,7 @@ export async function handleIncompletePiPayment(payment: any): Promise<void> {
   if (!paymentId) return;
   if (payment?.status?.developer_completed || payment?.status?.cancelled) return;
 
+  console.log('[PI] 3. Clearing incomplete payment:', paymentId);
   const task = (async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
@@ -163,30 +229,37 @@ export async function handleIncompletePiPayment(payment: any): Promise<void> {
   await task;
 }
 
-export async function loginWithPi(options?: { silent?: boolean; scopes?: string[] }): Promise<{ uid: string; username: string } | null> {
-  if (inFlightAuthPromise) return inFlightAuthPromise;
+export async function loginWithPi(options?: {
+  silent?: boolean;
+  scopes?: string[];
+  onError?: (message: string) => void;
+}): Promise<{ uid: string; username: string } | null> {
+  if (inFlightAuthPromise && Date.now() - inFlightAuthStartedAt < 10000) {
+    return inFlightAuthPromise;
+  }
 
   const silent = options?.silent === true;
   const scopes = options?.scopes || ['username', 'payments'];
 
-  inFlightAuthPromise = (async () => {
+  inFlightAuthStartedAt = Date.now();
+  const task = (async () => {
     try {
-      if (typeof window === 'undefined' || !window.Pi) {
+      const sdkReady = await waitForPiSdk(1500);
+      if (!sdkReady || !window.Pi) {
+        const msg = 'Open https://gasv.store inside Pi Browser to sign in with Pi.';
         if (!silent) {
-          console.log('Pi SDK unavailable - open https://gasv.store or https://goyestoreuwg6251.pinet.com in Pi Browser');
+          options?.onError?.(msg);
+          if (typeof (window as any).showToast === 'function') {
+            (window as any).showToast(msg, 'error');
+          }
         }
         return null;
       }
 
       await ensurePiInit();
 
-      let auth: any = null;
-      try {
-        auth = await authenticatePiWithTimeout(scopes, 60000);
-      } catch (e: any) {
-        console.log('Pi authenticate non-blocking error:', e?.message || e);
-        return null;
-      }
+      const authTimeoutMs = isEmbeddedInPiHost() ? 60000 : 12000;
+      const auth = await authenticatePiWithTimeout(scopes, authTimeoutMs);
 
       if (!auth?.user?.username) {
         return null;
@@ -210,15 +283,25 @@ export async function loginWithPi(options?: { silent?: boolean; scopes?: string[
       window.dispatchEvent(new Event('piAuthChanged'));
 
       return verifiedUser;
-    } catch (err) {
-      console.log('loginWithPi non-blocking error:', err);
+    } catch (err: any) {
+      const msg = err?.message || 'Pi sign-in was cancelled or unavailable.';
+      console.log('loginWithPi error:', msg);
+      if (!silent) {
+        options?.onError?.(msg);
+        if (typeof (window as any).showToast === 'function') {
+          (window as any).showToast(msg, 'error');
+        }
+      }
       return null;
     } finally {
-      inFlightAuthPromise = null;
+      if (inFlightAuthPromise === task) {
+        inFlightAuthPromise = null;
+      }
     }
   })();
 
-  return inFlightAuthPromise;
+  inFlightAuthPromise = task;
+  return task;
 }
 
 export function logoutPi() {
@@ -234,12 +317,7 @@ export function logoutPi() {
   }
 }
 
+// Disabled automatic boot-time Pi.authenticate() to prevent colliding with user-tapped auth & payment popups
 export function autoLoginWithPi() {
-  if (typeof window === 'undefined') return;
-  if (!window.Pi) return;
-  if (!isPiEnvironment()) return;
-
-  setTimeout(() => {
-    loginWithPi({ silent: true, scopes: ['username'] });
-  }, 400);
+  return;
 }

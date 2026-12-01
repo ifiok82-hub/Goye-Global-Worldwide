@@ -22,7 +22,7 @@ import { ALL_PRODUCTS } from './data';
 import { SPECIALIZATIONS, Specialization } from './data/specializations';
 import { safeParse } from './utils/safeParse';
 import { getPaymentEnvironment } from './utils/paymentAdapter';
-import { autoLoginWithPi, loginWithPi, isPiEnvironment } from './lib/piAuth';
+import { loginWithPi, isPiEnvironment } from './lib/piAuth';
 import PiLoginButton from './components/PiLoginButton';
 export default function App() {
   const env = getPaymentEnvironment();
@@ -32,7 +32,6 @@ export default function App() {
       console.log('APP FATAL', e.message);
     };
     window.addEventListener('error', onFatalError);
-    autoLoginWithPi();
     try {
       localStorage.removeItem('pi_payment_id');
       localStorage.removeItem('paymentId');
@@ -543,8 +542,8 @@ export default function App() {
 
       {/* Floating Toast Notification */}
       {toastMsg && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[99999] bg-[#FFD700] text-black px-6 py-3.5 rounded-full font-black text-xs shadow-2xl flex items-center gap-2 border border-white/20 pointer-events-none">
-          <CheckCircle size={18} /> {toastMsg}
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[999999] bg-[#FFD700] text-black px-5 py-3 rounded-2xl font-black text-xs shadow-2xl flex items-center gap-2 border-2 border-black max-w-[92vw] text-center pointer-events-none">
+          <CheckCircle size={18} className="shrink-0" /> <span>{toastMsg}</span>
         </div>
       )}
 

@@ -20,11 +20,11 @@ declare global {
   }
 }
 
-import { ensurePiInit, isPiEnvironment } from './lib/piAuth';
+import { ensurePiInit } from './lib/piAuth';
 
-// Pi SDK Initialization (only inside Pi Browser / Pi App Studio host)
+// Pi SDK Initialization whenever window.Pi is loaded
 try {
-  if (typeof window !== 'undefined' && window.Pi && isPiEnvironment()) {
+  if (typeof window !== 'undefined' && window.Pi) {
     ensurePiInit().catch((e) => console.warn('Pi init error:', e));
   }
 } catch (e) {
