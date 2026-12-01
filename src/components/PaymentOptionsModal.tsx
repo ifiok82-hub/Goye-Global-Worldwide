@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getPiPrice } from '../utils/paymentAdapter';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 
 interface PaymentOptionsModalProps {
   onClose: () => void;
@@ -15,7 +15,7 @@ export const PaymentOptionsModal: React.FC<PaymentOptionsModalProps> = ({ onClos
   const handlePiPay = async () => {
     setLoading(true);
     try {
-      await startPiPayment(
+      await executePiPayment(
         {
           id: product?.id || 'product',
           title: productName,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Specialization } from '../data/specializations';
 import { X, Clock, Sparkles, ArrowRight, MessageSquare } from 'lucide-react';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface ServiceBookingModalProps {
@@ -36,14 +36,14 @@ export const ServiceBookingModal: React.FC<ServiceBookingModalProps> = ({
 
   const handlePiPay = async () => {
     setIsProcessing(true);
-    const ok = await startPiPayment(
+    const ok = await executePiPayment(
       {
         id: service.id,
         title: `Booking: ${service.title}`,
         piPrice: finalPiPrice
       },
       (txid?: string) => {
-        saveBooking(txid || 'PI-' + Date.now());
+        if (txid) saveBooking(txid);
       },
       {
         onCancel: () => setIsProcessing(false),

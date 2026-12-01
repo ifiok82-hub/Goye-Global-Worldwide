@@ -9,7 +9,7 @@
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET, POST, OPTIONS" },
-        { "key": "Access-Control-Allow-Headers", "value": "Content-Type, Authorization" }
+        { "key": "Access-Control-Allow-Headers", "value": "Content-Type" }
       ]
     },
     {
@@ -25,7 +25,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "frame-ancestors 'self' https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.vercel.app; connect-src 'self' https://gasv.store https://api.minepi.com https: wss:;"
+          "value": "frame-ancestors 'self' https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.piappengine.com https://*.socialchain.app https://socialchain.app https://*.vercel.app; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.minepi.com https://*.minepi.com https://*.socialchain.app https://*.piappengine.com https://*.vercel-scripts.com https://va.vercel-scripts.com; connect-src 'self' https://gasv.store https://*.gasv.store https://*.pinet.com https://api.minepi.com https://sdk.minepi.com https://*.minepi.com https://socialchain.app https://*.socialchain.app https://*.piappengine.com https: wss:;"
         }
       ]
     }

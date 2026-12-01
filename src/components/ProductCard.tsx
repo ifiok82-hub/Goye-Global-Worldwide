@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 export interface ProductItem {
@@ -53,7 +53,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
   const prodName = product.name || product.title || 'Digital Product';
 
   const handlePiPayment = (prod: { id: string; title: string; piPrice: number }) => {
-    startPiPayment(prod, () => {
+    executePiPayment(prod, () => {
       localStorage.setItem(`paid_${prod.id}`, 'true');
       localStorage.setItem(`unlocked_${prod.id}`, 'true');
       setIsLocked(false);

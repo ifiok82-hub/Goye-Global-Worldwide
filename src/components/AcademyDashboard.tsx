@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { GraduationCap, CheckCircle, Circle, Play, Lock, ChevronRight, Globe, Award, ShieldCheck, DollarSign, Download, Sparkles, X, FileText, Video, BookOpen, ExternalLink, HelpCircle, CreditCard, Send, Mail } from 'lucide-react';
 import CertificateGenerator from './CertificateGenerator';
 import VideoModalPlayer from './VideoModalPlayer';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 
 const showToast = (msg: string, type?: string) => {
   if (typeof (window as any).showToast === 'function') {
@@ -295,7 +295,7 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
 
   // Pi Network is the single payment method
   const handlePiPayment = async (product = { id: 'academy_bundle', title: 'Sirwise AI WEB3 Academy', piPrice: 2 }) => {
-    await startPiPayment(product, () => {
+    await executePiPayment(product, () => {
       localStorage.setItem('sirwise_paid', 'true');
       localStorage.setItem('payment_verified', 'true');
       localStorage.setItem('paid_academy_bundle', 'true');

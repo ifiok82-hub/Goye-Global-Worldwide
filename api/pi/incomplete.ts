@@ -37,7 +37,9 @@ export default async function handler(req: any, res: any) {
       : new Response(null, { status: 200 });
   }
 
-  const apiKey = (process.env.PI_API_KEY || '').trim().replace(/^['"]|['"]$/g, '');
+  const apiKey = (process.env.PI_NETWORK_API_KEY || process.env.PI_API_KEY || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });

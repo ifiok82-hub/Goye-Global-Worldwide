@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GOYE_SERVICES, GoyeService } from '../data/goyeServices';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface GoyeServiceDetailPageProps {
@@ -43,7 +43,7 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
       return;
     }
 
-    await startPiPayment(
+    await executePiPayment(
       {
         id: service.id,
         title: service.title,

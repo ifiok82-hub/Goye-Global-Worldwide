@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Lock, MessageSquare, Mail, Globe, ShieldCheck, Heart, QrCode } from 'lucide-react';
+import { executePiPayment } from '../lib/piPayment';
 
 interface GoyeFooterProps {
   setTab: (tab: string) => void;
@@ -11,6 +12,24 @@ export const GoyeFooter: React.FC<GoyeFooterProps> = ({
   setTab,
   onLogoTap
 }) => {
+  const [testingPi, setTestingPi] = useState(false);
+
+  const handleFooterTestPayment = async () => {
+    setTestingPi(true);
+    try {
+      await executePiPayment(
+        { id: 'test', title: 'Pi Test Payment (1.0 Pi)', piPrice: 1.0 },
+        () => setTestingPi(false),
+        {
+          onCancel: () => setTestingPi(false),
+          onError: () => setTestingPi(false),
+        }
+      );
+    } finally {
+      setTestingPi(false);
+    }
+  };
+
   const handleNav = (tabKey: string, e: React.MouseEvent) => {
     e.preventDefault();
     setTab(tabKey);
@@ -154,6 +173,20 @@ export const GoyeFooter: React.FC<GoyeFooterProps> = ({
               <span className="bg-[#111] border border-[#FFD700] text-[10px] font-black text-[#FFD700] px-2.5 py-1 rounded">Pi Network Direct</span>
               <span className="bg-[#111] border border-[#FFD700]/40 text-[10px] font-black text-[#FFD700] px-2.5 py-1 rounded">Pi Browser App</span>
             </div>
+
+            <button
+              type="button"
+              disabled={testingPi}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleFooterTestPayment();
+              }}
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10, cursor: 'pointer' }}
+              className="w-full py-2.5 px-3 rounded-xl bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-[11px] uppercase tracking-wider transition cursor-pointer disabled:opacity-60 shadow-md shadow-yellow-500/20"
+            >
+              {testingPi ? 'Processing Pi Test...' : '🔒 Pi Test Payment (1.0 Pi)'}
+            </button>
 
             {/* Support Box */}
             <div className="bg-gradient-to-br from-[#111] to-[#1a1400] border border-[#FFD700]/40 p-3.5 rounded-2xl flex flex-col items-center justify-center text-center space-y-2">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { loginWithPi, logoutPi, isPiEnvironment } from '../lib/piAuth';
+import { loginWithPi, logoutPi } from '../lib/piAuth';
 
 const readPiUsername = (): string | null => {
   if (typeof window === 'undefined') return null;
@@ -23,15 +23,11 @@ export default function PiLoginButton() {
   }, []);
 
   const handleLogin = async () => {
-    if (!isPiEnvironment()) {
-      alert('Please open https://gasv.store inside Pi Browser (Testnet)');
-      return;
-    }
     const verified = await loginWithPi({ silent: false });
     if (verified?.username) {
       setUser(verified.username);
     } else {
-      alert('Pi sign-in failed. Please try again in Pi Browser.');
+      console.log('Pi badge sign-in unavailable or dismissed; payment buttons remain usable inside Pi Browser');
     }
   };
 

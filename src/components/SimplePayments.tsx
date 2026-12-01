@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getPiPrice } from '../utils/paymentAdapter';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 
 export default function SimplePayments({
   price,
@@ -21,11 +21,11 @@ export default function SimplePayments({
     e.stopPropagation();
     setProcessing(true);
     try {
-      await startPiPayment(
+      await executePiPayment(
         { id: productId, title: productTitle, piPrice: finalPi },
         (txid) => {
           setProcessing(false);
-          if (onSuccess) onSuccess(txid || 'PI-' + Date.now(), 'PI');
+          if (txid && onSuccess) onSuccess(txid, 'PI');
         },
         {
           onCancel: () => setProcessing(false),

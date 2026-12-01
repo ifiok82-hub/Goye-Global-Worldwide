@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface GoyeHeroProps {
@@ -39,7 +39,7 @@ export const GoyeHero: React.FC<GoyeHeroProps> = () => {
   };
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
-    startPiPayment(product, () => {
+    executePiPayment(product, () => {
       if (product.id === 'academy_bundle' || product.id === 'sirwise-academy-full') {
         localStorage.setItem('sirwise_paid', 'true');
         localStorage.setItem('paid_academy_bundle', 'true');

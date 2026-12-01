@@ -22,18 +22,18 @@ export function isPiEnvironment(): boolean {
 
   if ((window as any).__PI__ || (window as any).ReactNativeWebView) return true;
 
-  const piHosts = ['minepi.com', 'pi.app', 'gasv.store'];
+  const piHosts = ['minepi.com', 'pi.app', 'pinet.com', 'gasv.store'];
   try {
     const hostname = window.location.hostname || '';
     if (piHosts.some((host) => hostname.includes(host)) && !!(window as any).Pi) {
       return true;
     }
     const origins = window.location.ancestorOrigins ? Array.from(window.location.ancestorOrigins) : [];
-    if (origins.some((origin) => origin.includes('minepi.com') || origin.includes('pi.app'))) {
+    if (origins.some((origin) => origin.includes('minepi.com') || origin.includes('pi.app') || origin.includes('pinet.com'))) {
       return true;
     }
     const ref = document.referrer || '';
-    if (ref.includes('minepi.com') || ref.includes('pi.app')) {
+    if (ref.includes('minepi.com') || ref.includes('pi.app') || ref.includes('pinet.com')) {
       return true;
     }
   } catch {
@@ -89,6 +89,7 @@ export function getPiApiUrl(path: '/api/pi/approve' | '/api/pi/complete' | '/api
       hostname === '127.0.0.1' ||
       hostname === 'gasv.store' ||
       hostname === 'www.gasv.store' ||
+      hostname.endsWith('.pinet.com') ||
       hostname.endsWith('.vercel.app') ||
       hostname.endsWith('.run.app') ||
       origin === API_BASE
@@ -107,6 +108,23 @@ export async function waitForIncompletePayments(): Promise<void> {
   }
 }
 
+export async function authenticatePiWithTimeout(
+  scopes: string[] = ['username', 'payments'],
+  timeoutMs = 60000
+): Promise<any> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      window.Pi.authenticate(scopes, handleIncompletePiPayment),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Pi authenticate timed out after 60s')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function handleIncompletePiPayment(payment: any): Promise<void> {
   const paymentId = payment?.identifier || payment?.paymentId || payment?.id;
   if (!paymentId) return;
@@ -119,7 +137,7 @@ export async function handleIncompletePiPayment(payment: any): Promise<void> {
         body: JSON.stringify({ payment }),
       });
     } catch (e) {
-      console.error('Error resolving incomplete payment:', e);
+      console.log('Incomplete payment handling error:', e);
     } finally {
       if (inFlightIncompletePromise === task) {
         inFlightIncompletePromise = null;
@@ -141,7 +159,7 @@ export async function loginWithPi(options?: { silent?: boolean; scopes?: string[
     try {
       if (typeof window === 'undefined' || !window.Pi) {
         if (!silent) {
-          console.warn('Open https://gasv.store inside Pi Browser (Testnet)');
+          console.log('Pi SDK unavailable - open https://gasv.store or https://goyestoreuwg6251.pinet.com in Pi Browser');
         }
         return null;
       }
@@ -150,9 +168,9 @@ export async function loginWithPi(options?: { silent?: boolean; scopes?: string[
 
       let auth: any = null;
       try {
-        auth = await window.Pi.authenticate(scopes, handleIncompletePiPayment);
+        auth = await authenticatePiWithTimeout(scopes, 60000);
       } catch (e: any) {
-        console.warn('Pi authenticate error:', e);
+        console.log('Pi authenticate non-blocking error:', e?.message || e);
         return null;
       }
 
@@ -179,7 +197,7 @@ export async function loginWithPi(options?: { silent?: boolean; scopes?: string[
 
       return verifiedUser;
     } catch (err) {
-      console.error('loginWithPi failed', err);
+      console.log('loginWithPi non-blocking error:', err);
       return null;
     } finally {
       inFlightAuthPromise = null;

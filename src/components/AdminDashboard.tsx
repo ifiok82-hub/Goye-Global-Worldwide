@@ -1141,16 +1141,9 @@ export default function AdminDashboard({
 
             <div className="bg-purple-950/30 border border-purple-800/40 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="text-xs text-purple-200">
-                <strong className="text-white block">Pi Testnet Diagnostic:</strong>
-                Run a 0.01 Pi Testnet diagnostic payment inside Pi Browser.
+                <strong className="text-white block">Pi Testnet Verification:</strong>
+                Use the single 1.0 Pi Test Payment button in the site footer inside Pi Browser.
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPiDiagnosticsModal(true)}
-                className="bg-purple-800 hover:bg-purple-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg transition border border-purple-500/50 shadow"
-              >
-                🧪 Testnet Diagnostics
-              </button>
             </div>
           </div>
         </div>
@@ -1595,29 +1588,6 @@ export default function AdminDashboard({
                 <span className="text-amber-300 font-bold font-mono">0.01 Pi Testnet</span>
               </div>
             </div>
-
-            <button
-              onClick={async () => {
-                if (!(window as any).Pi || !isPiEnvironment()) { 
-                  alert('Please open https://gasv.store inside Pi Browser (Testnet)'); 
-                  return; 
-                }
-                showToast('Initializing Admin Pi 0.01 Pi Diagnostic Payment...');
-                await startPiPayment(
-                  {
-                    id: 'pi-admin-diagnostic',
-                    title: 'Pi Admin Diagnostic (0.01 Pi)',
-                    piPrice: 0.01
-                  },
-                  (txid) => {
-                    showToast('✅ Diagnostic Completed! TxID: ' + (txid || 'verified'), 'success');
-                  }
-                );
-              }}
-              className="w-full bg-purple-600 hover:bg-purple-500 text-white font-black text-sm py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 mb-3"
-            >
-              🟣 START NEW TESTNET PAYMENT
-            </button>
 
             <button
               onClick={() => setShowPiDiagnosticsModal(false)}

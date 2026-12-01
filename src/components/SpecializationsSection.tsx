@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SPECIALIZATIONS, Specialization } from '../data/specializations';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface SpecializationsSectionProps {
@@ -34,7 +34,7 @@ export const SpecializationsSection: React.FC<SpecializationsSectionProps> = ({
     : SPECIALIZATIONS.filter(s => s.category === selectedFilter);
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
-    startPiPayment(product, () => {
+    executePiPayment(product, () => {
       setUnlockTick((t) => t + 1);
     });
   };

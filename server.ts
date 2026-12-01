@@ -24,6 +24,7 @@ import {
   runRetentionCleanup,
   getMigrationReport
 } from './src/lib/firestore-migration.ts';
+import { getServerCatalogPrice, validateServerPaymentAmount } from './api/pi/_catalog.ts';
 
 dotenv.config();
 
@@ -76,11 +77,11 @@ function securityRateLimiter(maxRequests = 40, windowMs = 60000) {
 // CORS, Security Headers, and Anti-419 Compliance
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  // Allow PiNet, Pi App Studio, Pi Sandbox, and AI Studio iframe embedding
+  // Allow PiNet, Pi App Studio, Pi Sandbox, Pi App Engine, SocialChain, and AI Studio iframe embedding
   res.removeHeader('X-Frame-Options');
   res.setHeader(
     'Content-Security-Policy',
-    "frame-ancestors 'self' https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.vercel.app https://*.run.app https://*.google.com https://*.aistudio.google.com https://*.cloudworkstations.dev; connect-src 'self' https://gasv.store https://api.minepi.com https: wss:;"
+    "frame-ancestors 'self' https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.piappengine.com https://*.socialchain.app https://socialchain.app https://*.vercel.app https://*.run.app https://*.google.com https://*.aistudio.google.com https://*.cloudworkstations.dev; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.minepi.com https://*.minepi.com https://*.socialchain.app https://*.piappengine.com https://*.vercel-scripts.com https://va.vercel-scripts.com; connect-src 'self' https://gasv.store https://*.gasv.store https://*.pinet.com https://api.minepi.com https://sdk.minepi.com https://*.minepi.com https://socialchain.app https://*.socialchain.app https://*.piappengine.com https: wss:;"
   );
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -574,7 +575,7 @@ app.use(['/validation-key.txt', '/.well-known/validation-key.txt', '/validation-
 });
 
 const getPiApiKey = (): string => {
-  const key = (process.env.PI_API_KEY || '').trim();
+  const key = (process.env.PI_NETWORK_API_KEY || process.env.PI_API_KEY || '').trim();
   return key.replace(/^['"]|['"]$/g, '');
 };
 
@@ -685,12 +686,11 @@ app.options(['/api/pi/approve', '/api/pi-approve', '/api/pi/complete', '/api/pi-
 app.get(['/api/pi/approve', '/api/pi-approve'], (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   const apiKey = getPiApiKey();
   return res.status(200).json({
     ok: true,
     hasKey: !!apiKey,
-    keyPrefix: apiKey ? apiKey.slice(0, 8) : '',
     appId: 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr',
     sandbox: true,
   });
@@ -699,75 +699,131 @@ app.get(['/api/pi/approve', '/api/pi-approve'], (req, res) => {
 app.post(['/api/pi/approve', '/api/pi-approve'], express.json(), async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   const apiKey = getPiApiKey();
-  console.log('APPROVE app check', {
-    hasKey: !!apiKey,
-    keyPrefix: apiKey ? apiKey.slice(0, 8) : '',
-    keyLength: apiKey ? apiKey.length : 0,
-  });
 
   if (!apiKey) {
-    return res.status(500).json({ error: 'PI_API_KEY missing - check Vercel Env' });
+    return res.status(500).json({
+      ok: false,
+      piStatus: 500,
+      error: 'PI_API_KEY / PI_NETWORK_API_KEY missing in server environment',
+      details: null,
+    });
   }
 
   try {
     const paymentId = req.body?.paymentId || req.body?.payment_id || req.body?.id;
-    if (!paymentId) {
-      return res.status(400).json({ error: 'Missing paymentId' });
+    const requestedProductId = req.body?.productId || req.body?.metadata?.productId;
+
+    if (!paymentId || typeof paymentId !== 'string') {
+      return res.status(400).json({ ok: false, piStatus: 400, error: 'Missing paymentId', details: null });
     }
 
-    const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/approve`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Key ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({})
-    });
+    if (requestedProductId && getServerCatalogPrice(requestedProductId) === null) {
+      return res.status(400).json({
+        ok: false,
+        piStatus: 400,
+        error: `Unknown product "${requestedProductId}" in server catalog`,
+        details: { productId: requestedProductId },
+      });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    let piRes: globalThis.Response;
+    try {
+      piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/approve`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Key ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({}),
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
     const txt = await piRes.text().catch(() => '');
     let data: any = {};
     try { data = txt ? JSON.parse(txt) : {}; } catch { data = { raw: txt }; }
 
-    console.log('Pi approve status', piRes.status, data);
+    console.log('APPROVE', paymentId, piRes.status);
 
-    if (!piRes.ok) {
-      if (data?.error === 'already_approved' || data?.status?.developer_approved === true) {
-        return res.status(200).json({ approved: true, success: true, paymentId, data });
-      }
-      return res.status(piRes.status).json(data);
+    const alreadyApproved = data?.error === 'already_approved' || data?.status?.developer_approved === true;
+    if (!piRes.ok && !alreadyApproved) {
+      return res.status(piRes.status).json({
+        ok: false,
+        piStatus: piRes.status,
+        error: data?.error_message || data?.error || data?.message || `Pi API error ${piRes.status}`,
+        details: data,
+      });
     }
 
-    return res.status(200).json({ approved: true, success: true, paymentId, data });
+    const authoritativeProductId = data?.metadata?.productId || requestedProductId;
+    if (authoritativeProductId || data?.amount !== undefined) {
+      const check = validateServerPaymentAmount(authoritativeProductId, data?.amount);
+      if (!check.valid) {
+        fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
+          method: 'POST',
+          headers: { 'Authorization': `Key ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        }).catch(() => {});
+        return res.status(400).json({
+          ok: false,
+          piStatus: piRes.status,
+          error: check.error,
+          details: { expected: check.expected, actual: check.actual, productId: authoritativeProductId },
+        });
+      }
+    }
+
+    return res.status(200).json({
+      ok: true,
+      approved: true,
+      success: true,
+      piStatus: piRes.status,
+      paymentId,
+      error: null,
+      details: data,
+    });
   } catch (err: any) {
+    const isAbort = err?.name === 'AbortError';
     console.error('[PI_LOG] PI_PAYMENT_FAILED | Exception in /api/pi/approve:', err?.message || err);
-    return res.status(500).json({ error: err?.message || 'Approve failed' });
+    return res.status(isAbort ? 504 : 500).json({
+      ok: false,
+      piStatus: isAbort ? 504 : 500,
+      error: isAbort ? 'Pi approve request timed out (<4.2s)' : err?.message || 'Approve failed',
+      details: null,
+    });
   }
 });
 
 app.post(['/api/pi/complete', '/api/pi-complete'], express.json(), async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   const apiKey = getPiApiKey();
-  console.log('COMPLETE app check', {
-    hasKey: !!apiKey,
-    keyPrefix: apiKey ? apiKey.slice(0, 8) : '',
-    keyLength: apiKey ? apiKey.length : 0,
-  });
 
   if (!apiKey) {
-    return res.status(500).json({ error: 'PI_API_KEY missing - check Vercel Env' });
+    return res.status(500).json({
+      ok: false,
+      piStatus: 500,
+      error: 'PI_API_KEY / PI_NETWORK_API_KEY missing in server environment',
+      details: null,
+    });
   }
 
   try {
     const paymentId = req.body?.paymentId || req.body?.payment_id || req.body?.id;
     const txid = req.body?.txid || req.body?.txId || req.body?.transactionId;
+    const requestedProductId = req.body?.productId || req.body?.metadata?.productId;
 
     if (!paymentId || !txid) {
-      return res.status(400).json({ error: 'Missing paymentId or txid' });
+      return res.status(400).json({ ok: false, piStatus: 400, error: 'Missing paymentId or txid', details: null });
     }
 
     const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
@@ -783,17 +839,50 @@ app.post(['/api/pi/complete', '/api/pi-complete'], express.json(), async (req, r
     let data: any = {};
     try { data = resText ? JSON.parse(resText) : {}; } catch { data = { raw: resText }; }
 
-    if (!piRes.ok) {
-      if (data?.error === 'already_completed' || data?.status?.developer_completed === true) {
-        return res.status(200).json({ completed: true, success: true, paymentId, txid, status: 'COMPLETED', data });
-      }
-      return res.status(piRes.status).json(data);
+    console.log('COMPLETE', paymentId, txid, piRes.status);
+
+    const alreadyCompleted = data?.error === 'already_completed' || data?.status?.developer_completed === true;
+    if (!piRes.ok && !alreadyCompleted) {
+      return res.status(piRes.status).json({
+        ok: false,
+        piStatus: piRes.status,
+        error: data?.error_message || data?.error || data?.message || `Pi API error ${piRes.status}`,
+        details: data,
+      });
     }
 
-    return res.status(200).json({ completed: true, success: true, paymentId, txid, status: 'COMPLETED', data });
+    const authoritativeProductId = data?.metadata?.productId || requestedProductId;
+    if (authoritativeProductId && data?.amount !== undefined) {
+      const check = validateServerPaymentAmount(authoritativeProductId, data.amount);
+      if (!check.valid) {
+        return res.status(400).json({
+          ok: false,
+          piStatus: piRes.status,
+          error: check.error,
+          details: { expected: check.expected, actual: check.actual, productId: authoritativeProductId },
+        });
+      }
+    }
+
+    return res.status(200).json({
+      ok: true,
+      completed: true,
+      success: true,
+      piStatus: piRes.status,
+      paymentId,
+      txid,
+      status: 'COMPLETED',
+      error: null,
+      details: data,
+    });
   } catch (err: any) {
     console.error('[PI_LOG] PI_PAYMENT_FAILED | Exception in /api/pi/complete:', err?.message || err);
-    return res.status(500).json({ error: err?.message || 'Complete failed' });
+    return res.status(500).json({
+      ok: false,
+      piStatus: 500,
+      error: err?.message || 'Complete failed',
+      details: null,
+    });
   }
 });
 

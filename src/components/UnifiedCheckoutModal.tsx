@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, ShieldCheck } from 'lucide-react';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 
 interface UnifiedCheckoutModalProps {
   product: any;
@@ -26,7 +26,7 @@ export const UnifiedCheckoutModal: React.FC<UnifiedCheckoutModalProps> = ({
   const handlePiPayment = async () => {
     setLoading(true);
     try {
-      await startPiPayment(
+      await executePiPayment(
         {
           id: product?.id || 'product',
           title: productName,

@@ -1,4 +1,4 @@
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 
 export type PaymentEnvironment = 'STANDARD_WEB' | 'PI_BROWSER';
 
@@ -90,16 +90,16 @@ export async function processPayment(
   }
 ) {
   const piAmount = getPiPrice(product);
-  await startPiPayment(
+  await executePiPayment(
     {
       id: product.id,
       title: product.title || product.name || 'GOYE Digital Access',
       piPrice: piAmount
     },
     async (txid?: string) => {
-      const ref = txid || 'PI-' + Date.now();
-      await verifyPayment(product, ref, 'Pi Network', userEmail);
-      if (callbacks.onSuccess) callbacks.onSuccess(ref);
+      if (!txid) return;
+      await verifyPayment(product, txid, 'Pi Network', userEmail);
+      if (callbacks.onSuccess) callbacks.onSuccess(txid);
       if (typeof (window as any).showToast === 'function') {
         (window as any).showToast('✅ Pi Payment Verified! Access Granted.', 'success');
       }

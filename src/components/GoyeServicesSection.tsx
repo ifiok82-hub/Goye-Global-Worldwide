@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GOYE_SERVICES, GoyeService } from '../data/goyeServices';
 import { Layers, Bot, Globe, Code, MessageSquare, Zap, Target, Search, Sparkles } from 'lucide-react';
-import { startPiPayment } from '../lib/piPayment';
+import { executePiPayment } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface GoyeServicesSectionProps {
@@ -40,7 +40,7 @@ export const GoyeServicesSection: React.FC<GoyeServicesSectionProps> = ({
   };
 
   const handlePiPayment = (product: { id: string; title: string; piPrice: number }) => {
-    startPiPayment(product, () => {
+    executePiPayment(product, () => {
       localStorage.setItem(`paid_service_${product.id}`, 'true');
       setUnlockTick((t) => t + 1);
     });

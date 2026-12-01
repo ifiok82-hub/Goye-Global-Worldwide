@@ -1,10 +1,11 @@
 import {
   PI_APP_ID,
+  authenticatePiWithTimeout,
   ensurePiInit,
   getPiApiUrl,
-  handleIncompletePiPayment,
   waitForIncompletePayments,
 } from './piAuth';
+import { getServerCatalogPrice } from '../../api/pi/_catalog';
 import { recordPurchase } from './purchases';
 
 export const API_BASE = 'https://gasv.store';
@@ -20,6 +21,24 @@ export interface PiPaymentLifecycleOptions {
   onError?: (error: any) => void;
 }
 
+const approvedPaymentIds = new Set<string>();
+const completedPaymentIds = new Set<string>();
+const APPROVE_CLIENT_TIMEOUT_MS = 4150; // Strictly < 4.2s
+
+function clearStalePaymentIds() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('pi_payment_id');
+    localStorage.removeItem('paymentId');
+    localStorage.removeItem('last_payment_id');
+    localStorage.removeItem('pi_active_payment_id');
+    sessionStorage.removeItem('pi_payment_id');
+    sessionStorage.removeItem('paymentId');
+    sessionStorage.removeItem('last_payment_id');
+    sessionStorage.removeItem('pi_active_payment_id');
+  } catch {}
+}
+
 function sanitizePiMemo(rawTitle: string): string {
   const cleaned = (rawTitle || '')
     .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\x20-\x7E]/g, '')
@@ -29,34 +48,42 @@ function sanitizePiMemo(rawTitle: string): string {
   return safe.length > 100 ? safe.slice(0, 100).trim() : safe;
 }
 
-function sanitizePiAmount(rawPrice: unknown): number {
-  const parsed = Number(rawPrice);
+function resolveCatalogAmount(productId: string, fallbackPrice: unknown): number {
+  const catalogPrice = getServerCatalogPrice(productId);
+  if (catalogPrice !== null) return catalogPrice;
+  const parsed = Number(fallbackPrice);
   if (Number.isFinite(parsed) && parsed > 0) {
     return Number(parsed.toFixed(7));
   }
   return 1;
 }
 
-export async function startPiPayment(
+export async function executePiPayment(
   product: PiPaymentProduct,
   onCompleted?: (txid?: string) => void,
   options?: PiPaymentLifecycleOptions
 ): Promise<boolean> {
+  clearStalePaymentIds();
+
+  // Rule 1: Payment checks ONLY window.Pi + Pi.init + Pi.authenticate
   if (typeof window === 'undefined' || !window.Pi) {
-    console.warn('Pi SDK not loaded - open https://gasv.store inside Pi Browser (Testnet)');
+    console.log('Pi SDK unavailable - open https://gasv.store or https://goyestoreuwg6251.pinet.com inside Pi Browser (Testnet)');
     if (typeof (window as any).showToast === 'function') {
-      (window as any).showToast('Please open https://gasv.store inside Pi Browser (Testnet).', 'info');
+      (window as any).showToast('Open inside Pi Browser (Testnet) to pay with Pi.', 'info');
     }
     return false;
   }
 
   try {
+    // Rule 2: Pi.init once
     await ensurePiInit();
 
-    const auth = await window.Pi.authenticate(['username', 'payments'], handleIncompletePiPayment);
+    // Rule 2: Pi.authenticate(["username", "payments"]) with 60s timeout
+    const auth = await authenticatePiWithTimeout(['username', 'payments'], 60000);
     const username = auth?.user?.username || '';
 
     if (!username) {
+      console.log('Pi authenticate did not return username');
       return false;
     }
 
@@ -71,9 +98,9 @@ export async function startPiPayment(
       window.dispatchEvent(new Event('piAuthChanged'));
     } catch {}
 
-    const amount = sanitizePiAmount(product.piPrice);
-    const memo = sanitizePiMemo(product.title);
     const productId = product.id || 'product';
+    const amount = resolveCatalogAmount(productId, product.piPrice);
+    const memo = sanitizePiMemo(product.title);
 
     await window.Pi.createPayment(
       {
@@ -86,25 +113,54 @@ export async function startPiPayment(
       },
       {
         onReadyForServerApproval: async (paymentId: string) => {
-          const res = await fetch(getPiApiUrl('/api/pi/approve'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ paymentId }),
-          });
-          if (!res.ok) {
+          // Rule 3: approve deduplication once per paymentId
+          if (!paymentId || approvedPaymentIds.has(paymentId)) {
+            return;
+          }
+          approvedPaymentIds.add(paymentId);
+
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), APPROVE_CLIENT_TIMEOUT_MS);
+          try {
+            // Rule 2: /api/pi/approve { paymentId } first await <4.2s (no Bearer, no create-order, no pre-GET)
+            const res = await fetch(getPiApiUrl('/api/pi/approve'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ paymentId, productId }),
+              signal: controller.signal,
+            });
             const data = await res.json().catch(() => ({}));
-            throw new Error(data?.error || `HTTP ${res.status}`);
+            if (!res.ok || data?.ok === false) {
+              approvedPaymentIds.delete(paymentId);
+              throw new Error(data?.error || `Approve HTTP ${res.status}`);
+            }
+          } catch (err) {
+            approvedPaymentIds.delete(paymentId);
+            throw err;
+          } finally {
+            clearTimeout(timer);
           }
         },
         onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+          if (!paymentId || !txid) {
+            throw new Error('Missing paymentId or real Pi txid');
+          }
+          if (completedPaymentIds.has(paymentId)) {
+            return;
+          }
+          completedPaymentIds.add(paymentId);
+
           const res = await fetch(getPiApiUrl('/api/pi/complete'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ paymentId, txid }),
+            body: JSON.stringify({ paymentId, txid, productId }),
           });
-          if (!res.ok) {
-            const data = await res.json().catch(() => ({}));
-            throw new Error(data?.error || `HTTP ${res.status}`);
+          const data = await res.json().catch(() => ({}));
+
+          // Rule 3: complete check if (!res.ok || data.ok === false)
+          if (!res.ok || data?.ok === false) {
+            completedPaymentIds.delete(paymentId);
+            throw new Error(data?.error || `Complete HTTP ${res.status}`);
           }
 
           try {
@@ -125,7 +181,7 @@ export async function startPiPayment(
 
             const existingOrders = JSON.parse(localStorage.getItem('live_orders') || '[]');
             existingOrders.unshift({
-              orderId: txid || paymentId,
+              orderId: txid,
               paymentId,
               productId,
               productName: memo,
@@ -142,7 +198,7 @@ export async function startPiPayment(
               productName: memo,
               purchasedAt: new Date().toISOString(),
               paymentMethod: 'Pi Network',
-              txHash: txid || paymentId,
+              txHash: txid,
               amountUsd: amount,
             });
 
@@ -162,6 +218,7 @@ export async function startPiPayment(
           }
         },
         onCancel: (paymentId: string) => {
+          approvedPaymentIds.delete(paymentId);
           fetch(getPiApiUrl('/api/pi/cancel'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -170,11 +227,11 @@ export async function startPiPayment(
           if (options?.onCancel) options.onCancel(paymentId);
         },
         onError: (error: any) => {
-          console.error('Pi error', error);
+          console.log('Pi SDK payment error:', error);
           if (typeof (window as any).showToast === 'function') {
             (window as any).showToast(
-              `Pi payment error: ${error?.message || 'Please tap LOCK again to retry.'}`,
-              'error'
+              `Pi payment cancelled or failed: ${error?.message || 'Tap LOCK to try again.'}`,
+              'info'
             );
           }
           if (options?.onError) options.onError(error);
@@ -184,11 +241,11 @@ export async function startPiPayment(
 
     return true;
   } catch (err: any) {
-    console.error('Pi error', err);
+    console.log('executePiPayment error:', err);
     if (typeof (window as any).showToast === 'function') {
       (window as any).showToast(
-        `Pi payment failed: ${err?.message || 'Please tap LOCK again to retry.'}`,
-        'error'
+        `Pi payment not completed: ${err?.message || 'Tap LOCK to retry.'}`,
+        'info'
       );
     }
     if (options?.onError) options.onError(err);
@@ -196,6 +253,8 @@ export async function startPiPayment(
   }
 }
 
+export const startPiPayment = executePiPayment;
+
 export async function payWithPi(piPrice: number, productName: string, productId: string): Promise<boolean> {
-  return startPiPayment({ id: productId, title: productName, piPrice });
+  return executePiPayment({ id: productId, title: productName, piPrice });
 }
