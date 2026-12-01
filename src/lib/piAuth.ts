@@ -51,8 +51,10 @@ export async function ensurePiInit(): Promise<boolean> {
     localStorage.removeItem('pi_payment_id');
     localStorage.removeItem('paymentId');
     localStorage.removeItem('last_payment_id');
+    localStorage.removeItem('pi_payment_in_progress');
     sessionStorage.removeItem('pi_payment_id');
     sessionStorage.removeItem('paymentId');
+    sessionStorage.removeItem('pi_payment_in_progress');
   } catch {}
   if (!window.Pi) return false;
   if (!piInitPromise) {
@@ -135,17 +137,22 @@ export async function authenticatePiWithTimeout(
 export async function handleIncompletePiPayment(payment: any): Promise<void> {
   const paymentId = payment?.identifier || payment?.paymentId || payment?.id;
   if (!paymentId) return;
+  if (payment?.status?.developer_completed || payment?.status?.cancelled) return;
 
   const task = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
     try {
       await fetch(getPiApiUrl('/api/pi?action=incomplete'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'incomplete', payment }),
+        signal: controller.signal,
       });
     } catch (e) {
       console.log('Incomplete payment handling error:', e);
     } finally {
+      clearTimeout(timer);
       if (inFlightIncompletePromise === task) {
         inFlightIncompletePromise = null;
       }

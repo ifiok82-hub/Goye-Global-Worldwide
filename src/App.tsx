@@ -26,11 +26,10 @@ import { autoLoginWithPi, loginWithPi, isPiEnvironment } from './lib/piAuth';
 import PiLoginButton from './components/PiLoginButton';
 export default function App() {
   const env = getPaymentEnvironment();
-  // Clear any stale payment IDs on page load and catch global JS errors
+  // Clear any stale payment IDs on page load and log JS errors without red box
   useEffect(() => {
     const onFatalError = (e: ErrorEvent) => {
-      document.body.style.border = '5px solid red';
-      console.error('APP FATAL', e.message);
+      console.log('APP FATAL', e.message);
     };
     window.addEventListener('error', onFatalError);
     autoLoginWithPi();
@@ -38,8 +37,10 @@ export default function App() {
       localStorage.removeItem('pi_payment_id');
       localStorage.removeItem('paymentId');
       localStorage.removeItem('last_payment_id');
+      localStorage.removeItem('pi_payment_in_progress');
       sessionStorage.removeItem('pi_payment_id');
       sessionStorage.removeItem('paymentId');
+      sessionStorage.removeItem('pi_payment_in_progress');
     } catch {}
     return () => {
       window.removeEventListener('error', onFatalError);

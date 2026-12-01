@@ -33,11 +33,25 @@ function clearStalePaymentIds() {
     localStorage.removeItem('paymentId');
     localStorage.removeItem('last_payment_id');
     localStorage.removeItem('pi_active_payment_id');
+    localStorage.removeItem('pi_payment_in_progress');
     sessionStorage.removeItem('pi_payment_id');
     sessionStorage.removeItem('paymentId');
     sessionStorage.removeItem('last_payment_id');
     sessionStorage.removeItem('pi_active_payment_id');
+    sessionStorage.removeItem('pi_payment_in_progress');
   } catch {}
+}
+
+function restoreTappedButtons(labelMap: Map<HTMLButtonElement, string>) {
+  if (typeof document === 'undefined') return;
+  labelMap.forEach((origLabel, btn) => {
+    try {
+      if (btn && btn.isConnected) {
+        btn.style.background = '';
+        btn.textContent = origLabel;
+      }
+    } catch {}
+  });
 }
 
 function sanitizePiMemo(rawTitle: string): string {
@@ -59,15 +73,45 @@ function resolveCatalogAmount(productId: string, fallbackPrice: unknown): number
   return 1;
 }
 
-export async function startPiPayment(
+export async function executePiPayment(
   product: PiPaymentProduct | any,
   onCompleted?: (txid?: string) => void,
   options?: PiPaymentLifecycleOptions
 ): Promise<boolean> {
+  const productId = product?.id || 'product';
+  const rawTitle = product?.title || product?.name || 'GOYE Digital Product';
+  const amount = resolveCatalogAmount(productId, product?.piPrice);
+  const memo = sanitizePiMemo(rawTitle);
+
+  const tappedSnapshot = new Map<HTMLButtonElement, string>();
+  if (typeof document !== 'undefined') {
+    document.querySelectorAll('button').forEach((btn) => {
+      if (btn.textContent === 'TAPPED - OPENING...') {
+        tappedSnapshot.set(
+          btn,
+          productId === 'test' ? '🔒 Pi Test Payment (1.0 Pi)' : `🔒 LOCK - ${amount} Pi`
+        );
+      }
+    });
+  }
+
+  let resetTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+    restoreTappedButtons(tappedSnapshot);
+  }, 15000);
+
+  const clearResetTimer = () => {
+    if (resetTimer) {
+      clearTimeout(resetTimer);
+      resetTimer = null;
+    }
+  };
+
   try {
     clearStalePaymentIds();
 
     if (typeof window === 'undefined' || !window.Pi) {
+      clearResetTimer();
+      restoreTappedButtons(tappedSnapshot);
       alert('Open https://gasv.store inside Pi Browser, not Chrome');
       return false;
     }
@@ -80,15 +124,14 @@ export async function startPiPayment(
     }
 
     // Rule 2: Pi.authenticate(['username', 'payments']) with 60s timeout
-    let auth: any = null;
-    try {
-      auth = await authenticatePiWithTimeout(['username', 'payments'], 60000);
-    } catch {
-      auth = await window.Pi.authenticate(['username', 'payments'], handleIncompletePiPayment);
-    }
+    const auth = await authenticatePiWithTimeout(['username', 'payments'], 60000);
 
     if (!auth?.accessToken && !auth?.user?.username) {
-      alert('Pi login failed - please tap LOCK again inside Pi Browser');
+      clearResetTimer();
+      restoreTappedButtons(tappedSnapshot);
+      if (typeof (window as any).showToast === 'function') {
+        (window as any).showToast('Pi login required — tap LOCK again inside Pi Browser', 'error');
+      }
       return false;
     }
 
@@ -104,12 +147,7 @@ export async function startPiPayment(
       window.dispatchEvent(new Event('piAuthChanged'));
     } catch {}
 
-    const productId = product?.id || 'product';
-    const rawTitle = product?.title || product?.name || 'GOYE Digital Product';
-    const amount = resolveCatalogAmount(productId, product?.piPrice);
-    const memo = sanitizePiMemo(rawTitle);
-
-    await window.Pi.createPayment(
+    window.Pi.createPayment(
       {
         amount,
         memo,
@@ -120,6 +158,7 @@ export async function startPiPayment(
       },
       {
         onReadyForServerApproval: async (paymentId: string) => {
+          clearResetTimer();
           if (!paymentId || approvedPaymentIds.has(paymentId)) {
             return;
           }
@@ -147,6 +186,7 @@ export async function startPiPayment(
           }
         },
         onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+          clearResetTimer();
           if (!paymentId || !txid) {
             throw new Error('Missing paymentId or real Pi txid');
           }
@@ -224,16 +264,27 @@ export async function startPiPayment(
           }
         },
         onCancel: async (paymentId: string) => {
+          clearResetTimer();
+          restoreTappedButtons(tappedSnapshot);
           approvedPaymentIds.delete(paymentId);
           await fetch(getPiApiUrl('/api/pi?action=cancel'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'cancel', paymentId }),
           }).catch(() => {});
+          if (typeof (window as any).showToast === 'function') {
+            (window as any).showToast('Payment cancelled', 'info');
+          }
           if (options?.onCancel) options.onCancel(paymentId);
         },
         onError: (e: any) => {
+          clearResetTimer();
+          restoreTappedButtons(tappedSnapshot);
           console.error('Pi SDK payment error:', e);
+          const msg = e?.message || (typeof e === 'string' ? e : 'Pi Wallet error — close & reopen Pi Browser if pending');
+          if (typeof (window as any).showToast === 'function') {
+            (window as any).showToast(`Pi payment notice: ${msg}`, 'error');
+          }
           if (options?.onError) options.onError(e);
         },
       }
@@ -241,15 +292,19 @@ export async function startPiPayment(
 
     return true;
   } catch (err: any) {
-    alert('Payment error: ' + (err?.message || err));
-    console.error(err);
+    clearResetTimer();
+    restoreTappedButtons(tappedSnapshot);
+    console.error('Pi payment exception:', err);
+    if (typeof (window as any).showToast === 'function') {
+      (window as any).showToast(`Payment error: ${err?.message || err}`, 'error');
+    }
     if (options?.onError) options.onError(err);
     return false;
   }
 }
 
-export const executePiPayment = startPiPayment;
+export const startPiPayment = executePiPayment;
 
 export async function payWithPi(piPrice: number, productName: string, productId: string): Promise<boolean> {
-  return startPiPayment({ id: productId, title: productName, piPrice });
+  return executePiPayment({ id: productId, title: productName, piPrice });
 }
