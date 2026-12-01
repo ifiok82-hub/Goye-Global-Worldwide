@@ -5,7 +5,7 @@ import {
   getPiApiUrl,
   waitForIncompletePayments,
 } from './piAuth';
-import { getServerCatalogPrice } from '../../api/pi/_catalog';
+import { getServerCatalogPrice } from './piCatalog';
 import { recordPurchase } from './purchases';
 
 export const API_BASE = 'https://gasv.store';
