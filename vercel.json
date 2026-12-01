@@ -1,9 +1,5 @@
 {
   "rewrites": [
-    { "source": "/api/pi/approve", "destination": "/api/pi?action=approve" },
-    { "source": "/api/pi/complete", "destination": "/api/pi?action=complete" },
-    { "source": "/api/pi/cancel", "destination": "/api/pi?action=cancel" },
-    { "source": "/api/pi/incomplete", "destination": "/api/pi?action=incomplete" },
     { "source": "/api/pi", "destination": "/api/pi" },
     { "source": "/((?!api/|pi-app-validation\\.txt|validation-key\\.txt).*)", "destination": "/index.html" }
   ],

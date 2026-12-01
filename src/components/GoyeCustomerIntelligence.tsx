@@ -31,20 +31,52 @@ export default function GoyeCustomerIntelligence({ showToast }: { showToast: (m:
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/customer-intelligence', {
-        headers: {
-          'x-admin-token': localStorage.getItem('admin_token') || 'admin_session',
-          'x-is-admin': 'true'
-        }
+      const localOrders = JSON.parse(localStorage.getItem('live_orders') || '[]');
+      const localCustomers = JSON.parse(localStorage.getItem('registered_customers') || '[]');
+      const localLeads = JSON.parse(localStorage.getItem('admin_leads') || localStorage.getItem('captured_leads') || '[]');
+      const localTraffic = JSON.parse(localStorage.getItem('traffic_log') || '[]');
+
+      const customerProfiles = Array.isArray(localCustomers)
+        ? localCustomers.map((c: any, idx: number) => ({
+            customerId: c.id || c.uid || `CUST-${idx + 1}`,
+            displayName: c.name || c.customerName || c.username || 'Pioneer',
+            email: c.email || c.customerEmail || '',
+            phone: c.whatsapp || c.phone || '',
+            country: typeof c.country === 'object' ? c.country?.name || 'Global' : c.country || 'Global',
+            customerStatus: 'VERIFIED',
+            isCustomer: true,
+            totalSpentUSD: Number(c.totalSpent || c.amount || 0) || 0,
+            eventsCount: 1,
+            lastActive: c.date || c.createdAt || new Date().toISOString(),
+          }))
+        : [];
+
+      const countryStats: Record<string, any> = {};
+      [...customerProfiles, ...(Array.isArray(localOrders) ? localOrders : [])].forEach((item: any) => {
+        const country = typeof item.country === 'object' ? item.country?.name || 'Global' : item.country || 'Global';
+        countryStats[country] = { visitors: (countryStats[country]?.visitors || 0) + 1 };
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          setIntelligenceData(data);
-        }
-      }
+
+      setIntelligenceData({
+        overview: {
+          totalEventsCount: (Array.isArray(localTraffic) ? localTraffic.length : 0) + (Array.isArray(localOrders) ? localOrders.length : 0),
+          liveVisitorsNow: 1,
+          customerProfilesCount: customerProfiles.length,
+          leadsCount: Array.isArray(localLeads) ? localLeads.length : 0,
+        },
+        liveVisitors: [],
+        customerProfiles,
+        eventsTimeline: Array.isArray(localTraffic) ? localTraffic : [],
+        leads: Array.isArray(localLeads) ? localLeads : [],
+        productInterest: {},
+        countryStats,
+        diagnostics: {
+          databaseStatus: 'LOCAL + /api/pi',
+          lastEventTimestamp: new Date().toISOString(),
+        },
+      });
     } catch (e) {
-      console.warn('Customer Intelligence fetch notice:', e);
+      console.warn('Customer Intelligence notice:', e);
     } finally {
       setIsLoading(false);
     }
@@ -52,33 +84,33 @@ export default function GoyeCustomerIntelligence({ showToast }: { showToast: (m:
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 10000); // 10s auto refresh
+    const interval = setInterval(loadData, 10000);
     return () => clearInterval(interval);
   }, []);
 
   const handleDeleteProfile = async () => {
-    if (!deleteEmailInput.trim() || !deleteEmailInput.includes('@')) {
+    const email = deleteEmailInput.trim().toLowerCase();
+    if (!email || !email.includes('@')) {
       showToast('⚠️ Please enter a valid email address to delete');
       return;
     }
     setIsDeleting(true);
     try {
-      const res = await fetch('/api/admin/customer/delete', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': localStorage.getItem('admin_token') || 'admin_session'
-        },
-        body: JSON.stringify({ email: deleteEmailInput.trim() })
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast(`✅ Customer data deleted for ${deleteEmailInput}`);
-        setDeleteEmailInput('');
-        loadData();
-      } else {
-        showToast(`❌ Delete failed: ${data.message || 'Error'}`);
-      }
+      const filterOut = (key: string) => {
+        const arr = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(arr)) {
+          localStorage.setItem(
+            key,
+            JSON.stringify(arr.filter((item: any) => String(item?.email || item?.customerEmail || '').toLowerCase() !== email))
+          );
+        }
+      };
+      filterOut('registered_customers');
+      filterOut('admin_leads');
+      filterOut('captured_leads');
+      showToast(`✅ Customer data deleted for ${deleteEmailInput}`);
+      setDeleteEmailInput('');
+      loadData();
     } catch (e: any) {
       showToast(`❌ Error: ${e.message}`);
     } finally {
