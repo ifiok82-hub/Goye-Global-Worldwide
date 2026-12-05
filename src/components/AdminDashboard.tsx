@@ -5,7 +5,7 @@ import { SEED_CUSTOMERS, SEED_ORDERS, isOwnerClick } from '../utils/analytics';
 import { safeParse, safeGetNumber, safeFormatDate, safeFormatDateTime } from '../utils/safeParse';
 import AdminSettings from './AdminSettings';
 import GoyeCustomerIntelligence from './GoyeCustomerIntelligence';
-import { isPiEnvironment } from '../lib/piAuth';
+import { isPiEnvironment, getPiApiUrl } from '../lib/piAuth';
 import { startPiPayment } from '../lib/piPayment';
 
 export default function AdminDashboard({ 
@@ -54,7 +54,7 @@ export default function AdminDashboard({
       status: p.status || 'ACTIVE',
       visible: true,
       price: (!p.price || Number(p.price) <= 0) ? 1 : Number(p.price),
-      downloadUrl: p.downloadUrl || p.filePath || 'https://www.gasv.store/support'
+      downloadUrl: p.downloadUrl || p.filePath || `/downloads/${p.id}.pdf`
     }));
   });
 
@@ -64,7 +64,7 @@ export default function AdminDashboard({
   const [settings, setSettings] = useState({
     freeQueries: 3,
     referralCommission: 20,
-    contactEmail: 'support@gasv.store'
+    contactEmail: 'ifiok82@gmail.com'
   });
 
   const [excludeMyClicks, setExcludeMyClicks] = useState(
@@ -131,9 +131,9 @@ export default function AdminDashboard({
       fd.append('email', email);
       fd.append('name', name);
       fd.append('_subject', `Academy Reminder for ${name}: Upgrade to Full Academy 2 Pi (RC BN3583878)`);
-      fd.append('_autoresponse', `Hi ${name}!\n\nThis is an automated reminder from Sirwise AI WEB3 Academy (RC BN3583878).\n\nYou downloaded our Free AI Prompt Blueprint. Don't miss out on accessing all 8 full modules, certificate, and Web3 tools!\n\nJoin now for 2 Pi: https://www.gasv.store/#shop\nSupport: support@gasv.store\n\nwww.gasv.store`);
+      fd.append('_autoresponse', `Hi ${name}!\n\nThis is an automated reminder from Sirwise AI WEB3 Academy (RC BN3583878).\n\nYou downloaded our Free AI Prompt Blueprint. Don't miss out on accessing all 8 full modules, certificate, and Web3 tools!\n\nJoin now for 2 Pi: https://www.gasv.store/#shop\nSupport: ifiok82@gmail.com\n\nwww.gasv.store`);
       fd.append('_template', 'table');
-      fetch('https://formsubmit.co/goyedagosmess@gmail.com', { method: 'POST', body: fd }).catch(() => {});
+      fetch('https://formsubmit.co/ifiok82@gmail.com', { method: 'POST', body: fd }).catch(() => {});
     } catch (e) {}
 
     const updated = leadsList.map(l => (l.email === email ? { ...l, status: 'Reminder Sent - ' + new Date().toLocaleTimeString() } : l));
@@ -217,7 +217,7 @@ export default function AdminDashboard({
     setIsAuditing(true);
     try {
       const listToAudit = Array.isArray(ordersList) && ordersList.length > 0 ? ordersList : orders;
-      const healthRes = await fetch('/api/pi?action=health').then((r) => r.json()).catch(() => ({ ok: false }));
+      const healthRes = await fetch(getPiApiUrl('/api/pi?action=health')).then((r) => r.json()).catch(() => ({ ok: false }));
       let liveVerifiedCount = 0;
       let liveVerifiedRevenue = 0;
       let testCount = 0;
@@ -279,6 +279,8 @@ export default function AdminDashboard({
       return Array.from(map.values());
     });
   };
+
+  const verifiedOrders = orders.filter(o => o.verificationCategory === 'LIVE_VERIFIED' || o.verifiedLive === true);
 
   const refreshConversionRate = async () => {
     const excludeOn = localStorage.getItem('exclude_my_clicks') !== 'false' && localStorage.getItem('excludeAdminClicks') !== 'false';
@@ -369,12 +371,12 @@ export default function AdminDashboard({
           setTotalClicks(data.totalClicks);
           localStorage.setItem('total_clicks', data.totalClicks.toString());
         } else {
-          const total = safeGetNumber('total_clicks', 284);
+          const total = safeGetNumber('total_clicks', 0);
           setTotalClicks(total);
         }
       })
       .catch(() => {
-        const total = safeGetNumber('total_clicks', 284);
+        const total = safeGetNumber('total_clicks', 0);
         setTotalClicks(total);
       });
 
@@ -433,7 +435,7 @@ export default function AdminDashboard({
     loadLocalData();
 
     // Check Pi API Config (boolean status from server env only)
-    fetch('/api/pi?action=health')
+    fetch(getPiApiUrl('/api/pi?action=health'))
       .then(r => r.json())
       .then(c => {
         const el = document.getElementById('piApiStatus');
@@ -660,7 +662,6 @@ export default function AdminDashboard({
     window.URL.revokeObjectURL(url);
   };
 
-  const verifiedOrders = orders.filter(o => o.verificationCategory === 'LIVE_VERIFIED' || o.verifiedLive === true);
   const totalGross = auditSummary.liveVerifiedRevenue;
   
   // Breakdown by Product (for verified live orders)
@@ -919,7 +920,7 @@ export default function AdminDashboard({
                 }}
                 style={{ background: 'linear-gradient(135deg,#FF4444,#CC0000)', color: 'white', borderRadius: '10px', padding: '10px 14px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer', border: '2px solid white' }}
               >
-                🗑️ Reset All Fake Traffic 284 → 0 Fresh Start
+                🗑️ Reset Analytics &amp; Traffic to 0
               </button>
             </div>
           </div>
@@ -1131,7 +1132,7 @@ export default function AdminDashboard({
             <div className="bg-purple-950/30 border border-purple-800/40 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="text-xs text-purple-200">
                 <strong className="text-white block">Pi Testnet Verification:</strong>
-                Use the single 1.0 Pi Test Payment button in the site footer inside Pi Browser.
+                Use the single 0.01 Pi Testnet Verification button in the Pi &amp; Payment Gateways tab inside Admin.
               </div>
             </div>
           </div>

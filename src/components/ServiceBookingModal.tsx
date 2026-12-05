@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Specialization } from '../data/specializations';
-import { X, Clock, Sparkles, ArrowRight, MessageSquare } from 'lucide-react';
-import { startPiPayment } from '../lib/piPayment';
+import { X, Clock, Sparkles, ArrowRight, MessageSquare, Download } from 'lucide-react';
+import { startPiPayment, downloadVerifiedProduct } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface ServiceBookingModalProps {
@@ -166,7 +166,7 @@ Please commence digital specialization.`;
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Samuel Adekunle"
+                  placeholder="Your full name"
                   className="w-full bg-black/60 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#FFD700]"
                 />
               </div>
@@ -180,7 +180,7 @@ Please commence digital specialization.`;
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
+                  placeholder="ifiok82@gmail.com"
                   className="w-full bg-black/60 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#FFD700]"
                 />
               </div>
@@ -195,7 +195,7 @@ Please commence digital specialization.`;
                 required
                 value={whatsapp}
                 onChange={(e) => setWhatsapp(e.target.value)}
-                placeholder="+234 803 123 4567"
+                placeholder="+2348033584736"
                 className="w-full bg-black/60 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#FFD700]"
               />
             </div>
@@ -288,6 +288,15 @@ Please commence digital specialization.`;
               <p>WhatsApp: {whatsapp}</p>
               <p>Price: {finalPiPrice} Pi</p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => downloadVerifiedProduct(service.id, service.title, paymentRef)}
+              className="w-full inline-flex items-center justify-center gap-2 bg-[#FFD700] hover:bg-yellow-400 text-black font-black uppercase text-xs tracking-wider py-3.5 rounded-xl transition shadow-lg cursor-pointer"
+            >
+              <Download size={16} />
+              <span>Download Service Deliverable PDF</span>
+            </button>
 
             <a
               href={getWhatsappLink()}

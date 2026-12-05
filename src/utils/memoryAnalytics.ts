@@ -1,6 +1,6 @@
 // Global in-memory storage for zero-disk / serverless analytics
-let globalClicks = 284;
-let lastClickTimestamp: string | null = new Date().toISOString();
+let globalClicks = 0;
+let lastClickTimestamp: string | null = null;
 
 export function getAnalyticsState() {
   return {

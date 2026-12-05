@@ -232,7 +232,7 @@ export const GoyePrivacyPage: React.FC = () => {
 
       <h2 className="text-sm font-bold text-white uppercase mt-4">4. Contact Us</h2>
       <p>
-        If you have additional questions or require more information about our Privacy Policy, please contact us via email at goye@gasv.store or via official WhatsApp support.
+        If you have additional questions or require more information about our Privacy Policy, please contact us via email at ifiok82@gmail.com or via official WhatsApp support.
       </p>
     </div>
   );
@@ -267,7 +267,7 @@ export const GoyeTermsPage: React.FC = () => {
 
       <h2 className="text-sm font-bold text-white uppercase mt-4">4. Governing Law</h2>
       <p>
-        These terms shall be governed by and construed in accordance with applicable commercial laws. Any inquiries regarding terms of service can be directed to goye@gasv.store.
+        These terms shall be governed by and construed in accordance with applicable commercial laws. Any inquiries regarding terms of service can be directed to ifiok82@gmail.com.
       </p>
     </div>
   );

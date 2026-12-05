@@ -13,9 +13,9 @@ export default function CertificateGenerator({ isCompleted, isActiveStudent, use
     }
     if (!isCompleted) {
       if (onToast) {
-        onToast("Please complete all 4 modules to claim your official Certificate.", "info");
+        onToast("Please complete all 8 modules to claim your official Certificate.", "info");
       } else if (typeof (window as any).showToast === 'function') {
-        (window as any).showToast("Please complete all 4 modules to claim your official Certificate.", "info");
+        (window as any).showToast("Please complete all 8 modules to claim your official Certificate.", "info");
       }
       return;
     }
@@ -37,7 +37,7 @@ export default function CertificateGenerator({ isCompleted, isActiveStudent, use
       doc.setLineWidth(4);
       doc.rect(20, 20, 760, 560);
 
-      const pupilName = userProfile?.firstName || userProfile?.pupilName || 'Student Name';
+      const pupilName = userProfile?.firstName || userProfile?.pupilName || userProfile?.displayName || 'Academy Graduate';
       const issueDate = new Date().toISOString().split('T')[0];
 
       // Texts
@@ -63,7 +63,7 @@ export default function CertificateGenerator({ isCompleted, isActiveStudent, use
 
       doc.setTextColor(200, 200, 200);
       doc.setFontSize(14);
-      doc.text('for successfully completing the 4-week interactive virtual training curriculum', 400, 320, { align: 'center' });
+      doc.text('for successfully completing the 8-module interactive virtual training curriculum', 400, 320, { align: 'center' });
       doc.text('in modern technology, artificial intelligence, digital creation, and web3 fundamentals.', 400, 340, { align: 'center' });
 
       // Badges

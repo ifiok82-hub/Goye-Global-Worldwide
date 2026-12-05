@@ -141,7 +141,7 @@ export const GoyeHeader: React.FC<GoyeHeaderProps> = ({
           <div className="hidden sm:flex items-center gap-3">
             {piUsername && (
               <span className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-black text-xs flex items-center gap-1.5">
-                ✅ Signed in as @{piUsername}
+                ✅ Pi Verified Testnet
               </span>
             )}
 
@@ -171,7 +171,7 @@ export const GoyeHeader: React.FC<GoyeHeaderProps> = ({
           <div className="flex sm:hidden items-center gap-2">
             {piUsername && (
               <span className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-black text-[10px]">
-                ✅ @{piUsername}
+                ✅ Pi Verified Testnet
               </span>
             )}
 
@@ -204,7 +204,7 @@ export const GoyeHeader: React.FC<GoyeHeaderProps> = ({
           <div className="grid gap-2">
             {piUsername && (
               <div className="w-full text-center py-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-black text-xs uppercase tracking-wider">
-                ✅ Signed in as @{piUsername}
+                ✅ Pi Verified Testnet
               </div>
             )}
 

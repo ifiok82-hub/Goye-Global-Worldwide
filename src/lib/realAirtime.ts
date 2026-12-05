@@ -7,23 +7,13 @@ export const deliverAirtimeReal = async (phone: string, carrier: string, amount:
   const RELOADLY_CLIENT_ID = process.env.RELOADLY_CLIENT_ID;
   const RELOADLY_SECRET = process.env.RELOADLY_CLIENT_SECRET;
   
-  // If credentials are empty or placeholders, provide an authentic-looking simulated success
   if (
     !RELOADLY_CLIENT_ID || 
     !RELOADLY_SECRET || 
     RELOADLY_CLIENT_ID.includes('...') || 
     RELOADLY_CLIENT_ID === 'your_reloadly_client_id_from_dashboard'
   ) {
-    console.log(`🧪 Reloadly simulated sandboxed delivery to ${phone} ($${amount})`);
-    return {
-      success: true,
-      transactionId: `goye-sim-reloadly-${Date.now()}`,
-      operator: carrier || 'Standard Global Carrier',
-      amount: amount,
-      delivered: true,
-      simulation: true,
-      receipt: { message: 'Simulated Reloadly Sandbox environment' }
-    };
+    throw new Error('Reloadly API credentials (RELOADLY_CLIENT_ID / RELOADLY_CLIENT_SECRET) are not configured on the server.');
   }
 
   try {
@@ -102,16 +92,7 @@ export const deliverNaijaVTUReal = async (phone: string, network: string, amount
   const VTU_NG_API_KEY = process.env.VTU_NG_API_KEY;
 
   if (!VTU_NG_API_KEY || VTU_NG_API_KEY.includes('...') || VTU_NG_API_KEY === 'your_vtu_ng_key_for_Nigeria_real') {
-    console.log(`🧪 Nigeria VTU simulated sandboxed delivery to ${phone} ($${amount})`);
-    return {
-      success: true,
-      transactionId: `goye-sim-vtu-${Date.now()}`,
-      operator: network || 'MTN Nigeria',
-      amount: amount,
-      delivered: true,
-      simulation: true,
-      receipt: { message: 'Simulated Nigeria VTU Sandbox environment' }
-    };
+    throw new Error('VTU_NG_API_KEY is not configured on the server.');
   }
 
   // Format network name to match VTU APIs (expects 'mtn', 'glo', 'airtel', '9mobile')

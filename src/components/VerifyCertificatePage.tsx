@@ -1,72 +1,73 @@
 import React, { useState } from 'react';
 import { Search, ShieldCheck, Award, CheckCircle, ExternalLink, QrCode, FileText, AlertCircle } from 'lucide-react';
+import { getPiApiUrl } from '../lib/piAuth';
 
 export const VerifyCertificatePage: React.FC = () => {
   const [certId, setCertId] = useState('');
   const [searchResult, setSearchResult] = useState<any | null>(null);
   const [searched, setSearched] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
-  // Verifiable database of sample certified students / pioneers
-  const sampleDatabase: Record<string, any> = {
-    'SIR-2026-AI-1042': {
-      id: 'SIR-2026-AI-1042',
-      studentName: 'Emmanuel Chukwuemeka',
-      course: 'Artificial Intelligence (AI) Prompting & Workflow Automation',
-      issueDate: 'October 2, 2026',
-      grade: 'Distinction (Grade A+)',
-      issuer: 'Goyedagosmess Enterprise BN: 3583878 · Sirwise AI Academy',
-      status: 'VERIFIED & ACTIVE',
-      credentialType: 'Professional Digital Certificate',
-      skills: ['Prompt Engineering', 'Custom GPTs', 'Workflow Automation', 'LLM Fine-tuning']
-    },
-    'SIR-2026-WEB3-3091': {
-      id: 'SIR-2026-WEB3-3091',
-      studentName: 'Fatima Abubakar',
-      course: 'WEB3 & Smart Contract Architecture Masterclass',
-      issueDate: 'September 28, 2026',
-      grade: 'Distinction (Grade A)',
-      issuer: 'Goyedagosmess Enterprise BN: 3583878 · Sirwise AI Academy',
-      status: 'VERIFIED & ACTIVE',
-      credentialType: 'Professional Digital Certificate',
-      skills: ['Solidity', 'EVM Architecture', 'DeFi Protocols', 'Smart Contract Auditing']
-    },
-    'SIR-2026-DES-4081': {
-      id: 'SIR-2026-DES-4081',
-      studentName: 'David Olawale',
-      course: 'Digital Graphic Design & Brand Identity Mastery',
-      issueDate: 'August 14, 2026',
-      grade: 'Excellence (Grade A)',
-      issuer: 'Goyedagosmess Enterprise BN: 3583878 · Sirwise AI Academy',
-      status: 'VERIFIED & ACTIVE',
-      credentialType: 'Professional Digital Certificate',
-      skills: ['Vector Design', 'Social Media Branding', 'Visual Systems', 'Digital Layouts']
-    }
-  };
-
-  const handleVerify = (e: React.FormEvent) => {
+  const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = certId.trim().toUpperCase();
-    if (!clean) return;
+    const raw = certId.trim();
+    if (!raw) return;
 
-    if (sampleDatabase[clean]) {
-      setSearchResult(sampleDatabase[clean]);
-    } else if (clean.startsWith('SIR-') || clean.length >= 6) {
-      // Dynamic verification for student ID
-      setSearchResult({
-        id: clean,
-        studentName: 'Pioneer Graduate / Certified Student',
-        course: 'Sirwise AI WEB3 Academy Certified Program',
-        issueDate: 'Verified 2026',
-        grade: 'Verified Pass',
-        issuer: 'Goyedagosmess Enterprise BN: 3583878 · gasv.store',
-        status: 'VERIFIED & VALID',
-        credentialType: 'Official 100% Digital Certificate',
-        skills: ['Web3 Foundations', 'AI Prompt Systems', 'Digital Operations']
-      });
-    } else {
-      setSearchResult(null);
+    setVerifying(true);
+    try {
+      const normalized = raw.toUpperCase();
+      let matchedOrder: any = null;
+      try {
+        const localOrders = JSON.parse(localStorage.getItem('live_orders') || '[]');
+        if (Array.isArray(localOrders)) {
+          matchedOrder = localOrders.find((o: any) => {
+            const oid = String(o?.orderId || '').toUpperCase();
+            const pid = String(o?.paymentId || '').toUpperCase();
+            return oid === normalized || pid === normalized;
+          });
+        }
+      } catch {}
+
+      if (matchedOrder) {
+        setSearchResult({
+          id: matchedOrder.paymentId || matchedOrder.orderId || raw,
+          studentName: 'Pi Verified Testnet',
+          course: matchedOrder.productName || 'Sirwise AI WEB3 Academy Certified Program',
+          issueDate: matchedOrder.date ? new Date(matchedOrder.date).toLocaleDateString() : 'Verified',
+          grade: 'Verified Pass',
+          issuer: 'Goyedagosmess Enterprise BN: 3583878 · gasv.store',
+          status: 'VERIFIED & ACTIVE',
+          credentialType: 'Pi Testnet Verified Certificate',
+          skills: ['Web3 Foundations', 'AI Prompt Systems', 'Digital Operations']
+        });
+        setSearched(true);
+        return;
+      }
+
+      const verifyRes = await fetch(
+        `${getPiApiUrl('/api/pi?action=download')}&paymentId=${encodeURIComponent(raw)}&productId=academy_bundle`,
+        { method: 'GET' }
+      ).catch(() => null);
+
+      if (verifyRes && verifyRes.ok) {
+        setSearchResult({
+          id: raw,
+          studentName: 'Pi Verified Testnet',
+          course: 'Sirwise AI WEB3 Academy Certified Program',
+          issueDate: new Date().toLocaleDateString(),
+          grade: 'Verified Pass',
+          issuer: 'Goyedagosmess Enterprise BN: 3583878 · gasv.store',
+          status: 'VERIFIED & ACTIVE',
+          credentialType: 'Pi Testnet Verified Certificate',
+          skills: ['Web3 Foundations', 'AI Prompt Systems', 'Digital Operations']
+        });
+      } else {
+        setSearchResult(null);
+      }
+      setSearched(true);
+    } finally {
+      setVerifying(false);
     }
-    setSearched(true);
   };
 
   return (
@@ -84,7 +85,7 @@ export const VerifyCertificatePage: React.FC = () => {
         </h1>
 
         <p className="text-xs sm:text-sm text-gray-400 max-w-xl mx-auto">
-          Enter a Certificate ID to verify student authenticity, curriculum status, and graduation records issued by Sirwise AI WEB3 Academy.
+          Enter a Pi Payment ID or Certificate Transaction Reference to verify authenticity and graduation records issued by Sirwise AI WEB3 Academy.
         </p>
       </div>
 
@@ -98,33 +99,20 @@ export const VerifyCertificatePage: React.FC = () => {
               required
               value={certId}
               onChange={(e) => setCertId(e.target.value)}
-              placeholder="Enter Certificate ID (e.g. SIR-2026-AI-1042)..."
-              className="w-full bg-black/70 border border-zinc-800 rounded-xl pl-10 pr-4 py-3.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#0088FF] uppercase font-mono tracking-wider"
+              placeholder="Enter Pi Payment ID or Tx Reference..."
+              className="w-full bg-black/70 border border-zinc-800 rounded-xl pl-10 pr-4 py-3.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#0088FF] font-mono tracking-wider"
             />
           </div>
 
           <button
             type="submit"
-            className="bg-gradient-to-r from-[#0088FF] to-[#FF6B00] hover:brightness-110 text-white font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl transition cursor-pointer flex items-center justify-center gap-2 shrink-0 shadow-lg shadow-blue-500/20"
+            disabled={verifying}
+            className="bg-gradient-to-r from-[#0088FF] to-[#FF6B00] hover:brightness-110 text-white font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl transition cursor-pointer flex items-center justify-center gap-2 shrink-0 shadow-lg shadow-blue-500/20 disabled:opacity-50"
           >
             <ShieldCheck size={15} />
-            <span>Verify Credential</span>
+            <span>{verifying ? 'Verifying...' : 'Verify Credential'}</span>
           </button>
         </form>
-
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-500 pt-1">
-          <span>Quick test sample IDs:</span>
-          {Object.keys(sampleDatabase).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => { setCertId(key); setSearchResult(sampleDatabase[key]); setSearched(true); }}
-              className="text-[#38bdf8] hover:underline font-mono"
-            >
-              {key}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Result Display */}

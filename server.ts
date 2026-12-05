@@ -24,7 +24,6 @@ import {
   runRetentionCleanup,
   getMigrationReport
 } from './src/lib/firestore-migration.ts';
-import { getServerCatalogPrice, validateServerPaymentAmount } from './src/lib/piCatalog.ts';
 import piUnifiedHandler from './api/pi.ts';
 
 dotenv.config();
@@ -82,17 +81,27 @@ app.use((req, res, next) => {
   res.removeHeader('X-Frame-Options');
   res.setHeader(
     'Content-Security-Policy',
-    "frame-ancestors 'self' https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.piappengine.com https://*.socialchain.app https://socialchain.app https://*.vercel.app https://*.run.app https://aistudio.google.com https://*.aistudio.google.com https://*.google.com https://*.googleusercontent.com https://*.usercontent.goog https://*.gstatic.com https://*.cloudworkstations.dev; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.minepi.com https://*.minepi.com https://*.socialchain.app https://*.piappengine.com https://*.vercel-scripts.com https://va.vercel-scripts.com; connect-src 'self' https://gasv.store https://*.gasv.store https://*.pinet.com https://api.minepi.com https://sdk.minepi.com https://*.minepi.com https://socialchain.app https://*.socialchain.app https://*.piappengine.com https: wss:;"
+    "frame-ancestors 'self' https://goyestoreuwg6251.pinet.com https://*.minepi.com https://*.pinet.com https://*.pi.app https://app-studio.minepi.com https://*.piappengine.com https://*.socialchain.app https://socialchain.app https://*.vercel.app https://*.run.app https://aistudio.google.com https://*.aistudio.google.com https://*.google.com https://*.googleusercontent.com https://*.usercontent.goog https://*.gstatic.com https://*.cloudworkstations.dev; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.minepi.com https://*.minepi.com https://*.socialchain.app https://*.piappengine.com https://*.vercel-scripts.com https://va.vercel-scripts.com; connect-src 'self' https://gasv.store https://*.gasv.store https://goyestoreuwg6251.pinet.com https://*.pinet.com https://api.minepi.com https://sdk.minepi.com https://*.minepi.com https://socialchain.app https://*.socialchain.app https://*.piappengine.com https: wss:;"
   );
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
-  const allowedOrigins = ['https://www.gasv.store', 'https://gasv.store', 'https://gas.store', 'https://www.gas.store'];
+  const allowedOrigins = ['https://www.gasv.store', 'https://gasv.store', 'https://goyestoreuwg6251.pinet.com'];
   const origin = req.headers.origin || '';
-  if (allowedOrigins.includes(origin) || origin.endsWith('.cloudworkstations.dev') || origin.endsWith('.run.app')) {
+  if (
+    allowedOrigins.includes(origin) ||
+    origin.endsWith('.pinet.com') ||
+    origin.endsWith('.vercel.app') ||
+    origin.endsWith('.cloudworkstations.dev') ||
+    origin.endsWith('.run.app') ||
+    origin === 'http://localhost:3000' ||
+    origin === 'http://127.0.0.1:3000'
+  ) {
     res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
   } else {
-    res.setHeader('Access-Control-Allow-Origin', '*'); // Fallback for dev/preview
+    res.setHeader('Access-Control-Allow-Origin', 'https://gasv.store');
+    res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, PATCH, DELETE');
   res.setHeader('Access-Control-Allow-Headers', 'X-Requested-With, content-type, Authorization, x-pi-api-key, x-admin-token');
@@ -209,8 +218,6 @@ app.post('/api/admin/save-keys', requireAdminRBAC, express.json(), (req, res) =>
 
 let leadsDB: any[] = [];
 let clicksDB: any[] = [];
-app.post('/api/leads', express.json(), (req, res) => { leadsDB.unshift({ ...req.body, id: Date.now(), date: new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) }); try { fs.writeFileSync('./leads.json', JSON.stringify(leadsDB.slice(0, 500))); } catch (e) {} res.json({ success: true }); });
-app.get('/api/leads', (req, res) => res.json(leadsDB));
 
 // ==========================================
 // GOYE DIGITAL - AI BUSINESS SOLUTIONS APIS
@@ -509,30 +516,7 @@ app.get('/api/clicks', (req, res) => {
   res.json({ success: true, clicks: clicksDB });
 });
 
-app.post('/api/pi/verify', express.json(), async (req, res) => {
-  const { paymentId, txid, email, amount } = req.body || {};
-
-  // Fallback for manual payment order verification
-  const leadData = {
-    email: email || 'piuser@gasv.store',
-    action: 'Paid Pi Testnet',
-    paymentId,
-    txid,
-    amount: amount || 2,
-    status: 'PAID',
-    orderStatus: 'PAID',
-    date: new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })
-  };
-  leadsDB.unshift(leadData);
-  try { fs.writeFileSync('./leads.json', JSON.stringify(leadsDB.slice(0, 500))); } catch (e) {}
-
-  return res.json({
-    success: true,
-    orderStatus: 'PAID',
-    token: 'PI_TOKEN_' + Date.now(),
-    message: 'Payment Confirmed! Your access is unlocked.'
-  });
-});
+// Removed legacy unverified /api/pi/verify endpoint — all Pi verification runs via /api/pi?action=
 
 const PORT = 3000;
 
@@ -681,364 +665,12 @@ app.all('/api/pi', express.json(), (req, res) => {
   return piUnifiedHandler(req, res);
 });
 
-app.options(['/api/pi/approve', '/api/pi-approve', '/api/pi/complete', '/api/pi-complete', '/api/pi/cancel', '/api/pi-cancel', '/api/pi/incomplete', '/api/pi-incomplete'], (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  return res.status(200).end();
-});
-
-app.get(['/api/pi/approve', '/api/pi-approve'], (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  const apiKey = getPiApiKey();
-  return res.status(200).json({
-    ok: true,
-    hasKey: !!apiKey,
-    appId: 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr',
-    sandbox: true,
-  });
-});
-
-app.post(['/api/pi/approve', '/api/pi-approve'], express.json(), async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  const apiKey = getPiApiKey();
-
-  if (!apiKey) {
-    return res.status(500).json({
-      ok: false,
-      piStatus: 500,
-      error: 'PI_API_KEY / PI_NETWORK_API_KEY missing in server environment',
-      details: null,
-    });
-  }
-
-  try {
-    const paymentId = req.body?.paymentId || req.body?.payment_id || req.body?.id;
-    const requestedProductId = req.body?.productId || req.body?.metadata?.productId;
-
-    if (!paymentId || typeof paymentId !== 'string') {
-      return res.status(400).json({ ok: false, piStatus: 400, error: 'Missing paymentId', details: null });
-    }
-
-    if (requestedProductId && getServerCatalogPrice(requestedProductId) === null) {
-      return res.status(400).json({
-        ok: false,
-        piStatus: 400,
-        error: `Unknown product "${requestedProductId}" in server catalog`,
-        details: { productId: requestedProductId },
-      });
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    let piRes: globalThis.Response;
-    try {
-      piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/approve`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Key ${apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({}),
-        signal: controller.signal
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    const txt = await piRes.text().catch(() => '');
-    let data: any = {};
-    try { data = txt ? JSON.parse(txt) : {}; } catch { data = { raw: txt }; }
-
-    console.log('APPROVE', paymentId, piRes.status);
-
-    const alreadyApproved = data?.error === 'already_approved' || data?.status?.developer_approved === true;
-    if (!piRes.ok && !alreadyApproved) {
-      return res.status(piRes.status).json({
-        ok: false,
-        piStatus: piRes.status,
-        error: data?.error_message || data?.error || data?.message || `Pi API error ${piRes.status}`,
-        details: data,
-      });
-    }
-
-    const authoritativeProductId = data?.metadata?.productId || requestedProductId;
-    if (authoritativeProductId || data?.amount !== undefined) {
-      const check = validateServerPaymentAmount(authoritativeProductId, data?.amount);
-      if (!check.valid) {
-        fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
-          method: 'POST',
-          headers: { 'Authorization': `Key ${apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({})
-        }).catch(() => {});
-        return res.status(400).json({
-          ok: false,
-          piStatus: piRes.status,
-          error: check.error,
-          details: { expected: check.expected, actual: check.actual, productId: authoritativeProductId },
-        });
-      }
-    }
-
-    return res.status(200).json({
-      ok: true,
-      approved: true,
-      success: true,
-      piStatus: piRes.status,
-      paymentId,
-      error: null,
-      details: data,
-    });
-  } catch (err: any) {
-    const isAbort = err?.name === 'AbortError';
-    console.error('[PI_LOG] PI_PAYMENT_FAILED | Exception in /api/pi/approve:', err?.message || err);
-    return res.status(isAbort ? 504 : 500).json({
-      ok: false,
-      piStatus: isAbort ? 504 : 500,
-      error: isAbort ? 'Pi approve request timed out (<4.2s)' : err?.message || 'Approve failed',
-      details: null,
-    });
-  }
-});
-
-app.post(['/api/pi/complete', '/api/pi-complete'], express.json(), async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  const apiKey = getPiApiKey();
-
-  if (!apiKey) {
-    return res.status(500).json({
-      ok: false,
-      piStatus: 500,
-      error: 'PI_API_KEY / PI_NETWORK_API_KEY missing in server environment',
-      details: null,
-    });
-  }
-
-  try {
-    const paymentId = req.body?.paymentId || req.body?.payment_id || req.body?.id;
-    const txid = req.body?.txid || req.body?.txId || req.body?.transactionId;
-    const requestedProductId = req.body?.productId || req.body?.metadata?.productId;
-
-    if (!paymentId || !txid) {
-      return res.status(400).json({ ok: false, piStatus: 400, error: 'Missing paymentId or txid', details: null });
-    }
-
-    const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Key ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ txid })
-    });
-
-    const resText = await piRes.text().catch(() => '');
-    let data: any = {};
-    try { data = resText ? JSON.parse(resText) : {}; } catch { data = { raw: resText }; }
-
-    console.log('COMPLETE', paymentId, txid, piRes.status);
-
-    const alreadyCompleted = data?.error === 'already_completed' || data?.status?.developer_completed === true;
-    if (!piRes.ok && !alreadyCompleted) {
-      return res.status(piRes.status).json({
-        ok: false,
-        piStatus: piRes.status,
-        error: data?.error_message || data?.error || data?.message || `Pi API error ${piRes.status}`,
-        details: data,
-      });
-    }
-
-    const authoritativeProductId = data?.metadata?.productId || requestedProductId;
-    if (authoritativeProductId && data?.amount !== undefined) {
-      const check = validateServerPaymentAmount(authoritativeProductId, data.amount);
-      if (!check.valid) {
-        return res.status(400).json({
-          ok: false,
-          piStatus: piRes.status,
-          error: check.error,
-          details: { expected: check.expected, actual: check.actual, productId: authoritativeProductId },
-        });
-      }
-    }
-
-    return res.status(200).json({
-      ok: true,
-      completed: true,
-      success: true,
-      piStatus: piRes.status,
-      paymentId,
-      txid,
-      status: 'COMPLETED',
-      error: null,
-      details: data,
-    });
-  } catch (err: any) {
-    console.error('[PI_LOG] PI_PAYMENT_FAILED | Exception in /api/pi/complete:', err?.message || err);
-    return res.status(500).json({
-      ok: false,
-      piStatus: 500,
-      error: err?.message || 'Complete failed',
-      details: null,
-    });
-  }
-});
-
-// INCOMPLETE PAYMENT RECOVERY
-app.post(['/api/pi/incomplete', '/api/pi-incomplete'], express.json(), async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-  try {
-    const payment = req.body?.payment || req.body;
-    const paymentId = payment?.identifier || payment?.paymentId || payment?.id;
-    const txid = payment?.transaction?.txid || payment?.txid;
-    const apiKey = getPiApiKey();
-
-    console.log(`[PI_LOG] Incomplete payment received on server: ${paymentId}, txid: ${txid}`);
-
-    if (paymentId && apiKey) {
-      if (txid && !payment?.status?.developer_completed) {
-        await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Key ${apiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ txid })
-        }).catch(e => console.error('[PI_LOG] Incomplete payment complete error:', e));
-      } else if (!payment?.status?.developer_completed && !payment?.status?.cancelled) {
-        await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Key ${apiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({})
-        }).catch(e => console.error('[PI_LOG] Incomplete payment cancel error:', e));
-      }
-    }
-
-    return res.json({ handled: true, paymentId });
-  } catch (err: any) {
-    console.error('[PI_LOG] Exception in /api/pi/incomplete:', err?.message || err);
-    return res.json({ handled: false, error: err?.message });
-  }
-});
-
-app.post(['/api/pi/cancel', '/api/pi-cancel'], express.json(), async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-  const paymentId = req.body?.paymentId || req.body?.payment_id || req.body?.id;
-  const apiKey = getPiApiKey();
-  if (!paymentId) {
-    return res.status(400).json({ error: 'Missing paymentId' });
-  }
-
-  try {
-    if (apiKey) {
-      const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/cancel`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Key ${apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({})
-      });
-      console.log('CANCEL', paymentId, piRes.status);
-    }
-  } catch (err: any) {
-    console.error('[PI_LOG] cancel exception:', err?.message || err);
-  }
-
-  return res.status(200).json({ success: true, cancelled: true, paymentId, status: 'CANCELLED' });
-});
-
-app.post(['/api/pi/error', '/api/pi-error'], (req, res) => {
-  const { paymentId, error } = req.body || {};
-  console.error(`[PI_LOG] payment_error | paymentId: ${paymentId}`, error);
-  return res.status(200).json({ success: true, paymentId, status: 'ERROR' });
-});
-
-app.get(['/api/pi/verify/:paymentId', '/api/pi/status/:paymentId'], async (req, res) => {
-  const { paymentId } = req.params;
-  const apiKey = getPiApiKey();
-  if (!apiKey) return res.status(500).json({ error: 'PI_API_KEY not configured on server' });
-  try {
-    const piRes = await fetch(`https://api.minepi.com/v2/payments/${paymentId}`, {
-      headers: { 'Authorization': `Key ${apiKey}` }
-    });
-    const data = await piRes.json().catch(() => ({}));
-    console.log(`[PI_LOG] payment_verified_status | paymentId: ${paymentId} | status: ${piRes.status}`, data);
-    return res.status(piRes.status).json(data);
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
-});
-
 // --- Leads and Clicks DB Persistent Tracking ---
 try {
   if (fs.existsSync('./leads.json')) {
     leadsDB = JSON.parse(fs.readFileSync('./leads.json', 'utf-8'));
   }
 } catch(e) {}
-
-// Pre-seed initial leads if empty
-if (leadsDB.length === 0) {
-  leadsDB = [
-    {
-      id: 1725869786000,
-      name: "Victor Bassey udo",
-      email: "v657f_b@yahoo.com",
-      country: "Nigeria",
-      source: "5-Minute AI Prompt Blueprint",
-      date: "09/09/2026, 09:16:26 WAT Lagos",
-      action: "Send Academy course reminder to enroll $49.99",
-      link: "www.gasv.store/academy?lead=v657f_b@yahoo.com"
-    },
-    {
-      id: 1725867638000,
-      name: "idongesit Enoabasi ossom",
-      email: "idongesitossom800@gmail.com",
-      country: "Nigeria",
-      source: "5-Minute AI Prompt Blueprint",
-      date: "09/09/2026, 08:40:38 WAT Lagos",
-      action: "Send Academy course reminder to enroll $49.99",
-      link: "www.gasv.store/academy?lead=idongesitossom800@gmail.com"
-    },
-    {
-      id: 1725864604000,
-      name: "David Joseph Ekpoudo",
-      email: "davidoscarelshaddaiai@gmail.com",
-      country: "Nigeria",
-      source: "5-Minute AI Prompt Blueprint",
-      date: "09/09/2026, 07:50:04 WAT Lagos",
-      action: "Send Academy course reminder to enroll $49.99",
-      link: "www.gasv.store/academy?lead=davidoscarelshaddaiai@gmail.com"
-    },
-    {
-      id: 1725863021000,
-      name: "Samuel Akpan",
-      email: "sammytech2026@gmail.com",
-      country: "Nigeria",
-      source: "5-Minute AI Prompt Blueprint",
-      date: "09/09/2026, 07:23:41 WAT Lagos",
-      action: "Send Academy course reminder to enroll $49.99",
-      link: "www.gasv.store/academy?lead=sammytech2026@gmail.com"
-    }
-  ];
-  try { fs.writeFileSync('./leads.json', JSON.stringify(leadsDB)); } catch(e){}
-}
 
 app.post('/api/leads', express.json(), (req, res) => {
   const lead = { ...req.body, id: Date.now(), date: req.body.date || new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) + ' WAT Lagos' };
@@ -1144,42 +776,10 @@ const defaultPhysicalProducts = [
   { id: 'prod-mifi-4g', name: 'MTN 4G MiFi Device', priceNGN: 11000, price: 11000 / 1550, stock: 40, preview_image: '/images/old/esim-global-1gb.jpg', image: 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=400&q=80', category: 'physical', isNaira: true }
 ];
 
-let fallbackBalance = 1500.00;
-let fallbackTransactions: any[] = [
-  { id: 'tx1', type: 'airtime', amount: 10.0, currency: 'USD', status: 'completed', date: '2026-07-22T10:15:00', description: 'Airtime Recharge (Vodafone UK)', recipient: '+447911123456', txHash: 'ipfs://QmZ1sX849x7a93c7d6e4b5' },
-  { id: 'tx2', type: 'airtime', amount: 5.0, currency: 'USD', status: 'completed', date: '2026-07-22T09:42:12', description: 'Airtime Recharge (MTN Nigeria)', recipient: '+2348031234567', txHash: 'ipfs://QmY32x942c7a93c7d6e4b2' },
-  { id: 'tx3', type: 'bill', amount: 45.5, currency: 'USD', status: 'completed', date: '2026-07-21T18:10:00', description: 'Electricity Bill (AED Dubai)', recipient: 'Dubai DEWA #9821345', txHash: 'ipfs://QmX92s410x82a93c7d6e4b9' },
-  { id: 'tx4', type: 'purchase', amount: 599.0, currency: 'USD', status: 'escrow', date: '2026-07-21T14:30:22', description: 'Starlink Mini Global Kit Order', recipient: 'Quantum Electrics', txHash: 'ipfs://QmT81z234c93a93c7d6e4b4' }
-];
+let fallbackBalance = 0;
+let fallbackTransactions: any[] = [];
 let fallbackProducts: any[] = defaultPhysicalProducts;
-let fallbackOrders: any[] = [
-  {
-    orderId: 'GOYE-ORD-884920',
-    customerEmail: 'goyedagosmess@gmail.com',
-    productName: 'SIRWISE AI Academy - 1,000 Credits & Masterclass Module 1',
-    amount: 2,
-    currency: 'PI',
-    paymentGateway: 'Pi Network (Testnet)',
-    status: 'COMPLETED',
-    accessUnlocked: true,
-    unlockedAccess: 'https://www.gasv.store/vault/sirwise-ai-1000credits',
-    accessType: 'SIRWISE_ACADEMY_MODULE',
-    purchasedAt: '2026-08-05T10:00:00.000Z'
-  },
-  {
-    orderId: 'GOYE-ORD-202688',
-    customerEmail: 'goyedagosmess@gmail.com',
-    productName: 'GOYE Global 10GB Travel eSIM Bundle',
-    amount: 0.5,
-    currency: 'PI',
-    paymentGateway: 'Pi Network (Testnet)',
-    status: 'COMPLETED',
-    accessUnlocked: true,
-    unlockedAccess: 'LPA:1$rsp.esimaccess.com$DISCOVER-GLOBAL-1GB',
-    accessType: 'ESIM_QR_ACTIVATION',
-    purchasedAt: '2026-08-04T18:30:00.000Z'
-  }
-];
+let fallbackOrders: any[] = [];
 let fallbackMerchantNotifications: any[] = [];
 
 
@@ -1845,7 +1445,7 @@ app.get('/api/track-order', async (req, res) => {
       itemTitle: mockItemTitle,
       totalAmountUSD: foundOrder ? foundOrder.amount : 49.99,
       totalAmountNGN: foundOrder ? foundOrder.amount * 1400 : 70000,
-      customerEmail: foundOrder ? foundOrder.customerEmail : 'goyedagosmess@gmail.com',
+      customerEmail: foundOrder ? foundOrder.customerEmail : 'ifiok82@gmail.com',
       escrowProtected: true,
       timeline: [
         {
@@ -2429,20 +2029,6 @@ app.get('/api/download/:id', async (req, res) => {
     }
 
     if (!fs.existsSync(absolutePath)) {
-      let placeholderName = 'cv_pack_placeholder.pdf';
-      if (product.id === 'seed-dp-2') {
-        placeholderName = 'developer_guide_placeholder.zip';
-      } else if (product.id === 'seed-dp-3') {
-        placeholderName = 'church_flyer_templates.zip';
-      } else if (product.id === 'seed-dp-4') {
-        placeholderName = 'luxury_logo_templates.zip';
-      } else if (product.id === 'seed-dp-5') {
-        placeholderName = 'usa_canada_sop_samples.pdf';
-      }
-      const fallbackPath = path.join(process.cwd(), 'uploads', 'digital', placeholderName);
-      if (fs.existsSync(fallbackPath)) {
-        return res.download(fallbackPath);
-      }
       return res.status(404).send('Physical file not found on server storage');
     }
 
@@ -2688,7 +2274,7 @@ app.post('/api/payments/payoneer/payout', async (req, res) => {
 // Merchant Notification & Order Fulfillment Engine
 // -------------------------------------------------------------------------
 
-const MERCHANT_EMAIL = process.env.MERCHANT_NOTIFICATION_EMAIL || 'goyedagosmess@gmail.com';
+const MERCHANT_EMAIL = process.env.MERCHANT_NOTIFICATION_EMAIL || 'ifiok82@gmail.com';
 
 interface PurchaseNotificationPayload {
   productName: string;
@@ -2701,7 +2287,7 @@ interface PurchaseNotificationPayload {
   unlockedAccess?: string;
 }
 
-// 1. Purchase Notification Dispatcher (Email to goyedagosmess@gmail.com + Customer Receipt + Telegram)
+// 1. Purchase Notification Dispatcher (Email to ifiok82@gmail.com + Customer Receipt + Telegram)
 async function sendMerchantPurchaseNotification(payload: PurchaseNotificationPayload) {
   const { productName, amount, currency, customerEmail, txId, timestamp, gateway, unlockedAccess } = payload;
   
@@ -2711,7 +2297,7 @@ async function sendMerchantPurchaseNotification(payload: PurchaseNotificationPay
   const resendApiKey = process.env.RESEND_API_KEY;
   const isResendConfigured = resendApiKey && !resendApiKey.includes('123456789');
 
-  // A. Dispatch Merchant Purchase Alert Email to goyedagosmess@gmail.com
+  // A. Dispatch Merchant Purchase Alert Email to ifiok82@gmail.com
   let merchantEmailSent = false;
   if (isResendConfigured) {
     try {
@@ -2723,7 +2309,7 @@ async function sendMerchantPurchaseNotification(payload: PurchaseNotificationPay
         },
         body: JSON.stringify({
           from: 'GOYE Store Alerts <notifications@gasv.store>',
-          to: [MERCHANT_EMAIL, 'goyedagosmess@gmail.com'],
+          to: [MERCHANT_EMAIL],
           subject: `💰 NEW PURCHASE ALERT: ${productName} (${currency} ${amount})`,
           html: `
             <div style="font-family: Arial, sans-serif; padding: 24px; background-color: #0d0d12; color: #ffffff; border-radius: 16px; border: 2px solid #FFC800;">
@@ -2774,7 +2360,7 @@ async function sendMerchantPurchaseNotification(payload: PurchaseNotificationPay
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          from: 'GOYE Store & Sirwise AI <support@gasv.store>',
+          from: 'GOYE Store & Sirwise AI <ifiok82@gmail.com>',
           to: [customerEmail],
           subject: `✅ Order Confirmation & Digital Access: ${productName}`,
           html: `
@@ -2940,19 +2526,15 @@ interface EsimProvisionResult {
 async function provisionEsimAccess(productName: string, customerEmail: string, orderRef: string): Promise<EsimProvisionResult> {
   console.log(`📋 [eSIM MANUAL FULFILLMENT ENGINE] Processing orderRef: ${orderRef} | Product: ${productName} | Customer: ${customerEmail}`);
 
-  const email = customerEmail || 'goyedagosmess@gmail.com';
-  const placeholderLpa = `LPA:1$SMDP.GOYE.ESIM$GOYE-${orderRef}`;
-  const placeholderQr = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent('Generating REAL eSIM QR... Check email in 2 mins. Ref: ' + orderRef)}`;
+  const email = customerEmail || 'ifiok82@gmail.com';
 
-  // Send admin notification
   try {
-    await fetch("https://formsubmit.co/ajax/goyedagosmess@gmail.com", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    await fetch('https://formsubmit.co/ajax/ifiok82@gmail.com', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        _cc: "goyedagosmess@gmail.com",
         subject: `NEW eSIM ORDER RECEIVED - ${productName} - Ref: ${orderRef}`,
-        message: `NEW eSIM ORDER RECEIVED (MANUAL FULFILLMENT MODE)\n\nProduct Name: ${productName}\nOrder Ref: ${orderRef}\nCustomer Email: ${email}\n\nADMIN FULFILLMENT INSTRUCTIONS:\n1. Go to https://partner.esimcard.com\n2. Buy Packages -> ${productName}\n3. Pay with $9.40 balance\n4. Email generated QR Code to ${email}\n\nMerchant Copies Sent To:\n- goyedagosmess@gmail.com\n- goyedagosmess@gmail.com`
+        message: `NEW eSIM ORDER RECEIVED\n\nProduct Name: ${productName}\nOrder Ref: ${orderRef}\nCustomer Email: ${email}\nSupport WhatsApp: +2348033584736`
       })
     });
   } catch (err: any) {
@@ -2962,12 +2544,12 @@ async function provisionEsimAccess(productName: string, customerEmail: string, o
   return {
     success: true,
     packageCode: productName,
-    lpa: placeholderLpa,
-    qrCodeUrl: placeholderQr,
-    iccid: `ICCID-PENDING-${orderRef}`,
-    statusMessage: `✅ Paid! eSIM provisioning... Email incoming in 2 mins!`,
-    deliveryNotice: `Your eSIM QR is being provisioned instantly! Check your email (${email}) - Delivered in 2 minutes. Order Ref: ${orderRef}`,
-    adminInstruction: `Admin: Go to https://partner.esimcard.com → Buy Packages → ${productName} → Buy with $9.40 balance → Email QR to customer`,
+    lpa: '',
+    qrCodeUrl: '',
+    iccid: `PENDING-${orderRef}`,
+    statusMessage: 'Order recorded! eSIM QR activation is sent to your verified email / WhatsApp +2348033584736.',
+    deliveryNotice: `Order Ref ${orderRef} queued for ${email}. Need fast delivery? Contact WhatsApp +2348033584736.`,
+    adminInstruction: `Fulfill eSIM ${productName} for ${email} (Ref: ${orderRef})`,
     isRealProvisioned: false
   };
 }
@@ -3133,9 +2715,8 @@ async function verifyProductAccess(customerEmailOrUid: string, productId?: strin
 
   const cleanQuery = customerEmailOrUid.trim().toLowerCase();
 
-  // Admin bypass check for verified merchant emails
-  const ADMIN_EMAILS = ['goyedagosmess@gmail.com', 'ifiok82@gmail.com', 'godswilloyoho@gmail.com', 'goye@gasv.store'];
-  if (ADMIN_EMAILS.some(a => cleanQuery.includes(a.split('@')[0]))) {
+  const ADMIN_EMAILS = ['ifiok82@gmail.com'];
+  if (ADMIN_EMAILS.includes(cleanQuery)) {
     return { hasAccess: true, reason: 'Admin Merchant Privilege Verified' };
   }
 
@@ -3252,18 +2833,14 @@ app.post('/api/webhooks/payment', async (req, res) => {
   console.log('📬 Webhook Received on /api/webhooks/payment:', JSON.stringify(body));
 
   if (isSimulated) {
-    const passedSecret = body._simulationSecret || req.headers['x-goye-sim-secret'];
-    if (passedSecret && passedSecret !== SIMULATION_SECRET) {
-      console.warn('⚠️ Unauthorized simulation webhook rejected.');
-      return res.status(401).json({ success: false, error: 'Unauthorized simulation secret mismatch' });
-    }
+    return res.status(403).json({ success: false, error: 'Simulated payments are disabled' });
   }
 
   const gateway = 'Pi Network (Testnet)';
   const orderId = body.paymentId || body.orderId || body.reference || `pi-wh-${Date.now()}`;
   const amount = Number(body.amount || body.piAmount || 2);
   const currency = 'PI';
-  const customerEmail = body.customerEmail || body.email || body.userUid || 'goyedagosmess@gmail.com';
+  const customerEmail = body.customerEmail || body.email || body.userUid || 'ifiok82@gmail.com';
   const productName = body.productName || body.courseName || 'Sirwise AI Academy Web3 Masterclass Module';
 
   try {
@@ -3387,41 +2964,36 @@ app.get('/api/esimcard/packages', async (req, res) => {
   });
 });
 
-// POST /api/esimcard/order - Order an eSIM package via eSIMCard.com Partner API
+// POST /api/esimcard/order - Record eSIM order & dispatch fulfillment alert
 app.post('/api/esimcard/order', async (req, res) => {
   const { package_code, productName, customer_email, customerEmail, order_ref, orderRef } = req.body || {};
-  const email = customer_email || customerEmail || 'goyedagosmess@gmail.com';
+  const email = customer_email || customerEmail || 'ifiok82@gmail.com';
   const ref = order_ref || orderRef || `GOYE-ESIM-${Date.now()}`;
   const pkgName = productName || package_code || 'eSIM Package';
 
-  console.log(`📡 [eSIM Manual Order Received] Package: ${pkgName} | Ref: ${ref} | Email: ${email}`);
-
-  const placeholderLpa = `LPA:1$SMDP.GOYE.ESIM$GOYE-${ref}`;
-  const placeholderQr = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent('Generating REAL eSIM QR... Check email in 2 mins. Ref: ' + ref)}`;
+  console.log(`📡 [eSIM Order Received] Package: ${pkgName} | Ref: ${ref} | Email: ${email}`);
 
   const esimResult = {
     success: true,
     packageCode: package_code || 'esim',
     productName: pkgName,
-    lpa: placeholderLpa,
-    qrCodeUrl: placeholderQr,
-    iccid: `ICCID-PENDING-${ref}`,
+    lpa: '',
+    qrCodeUrl: '',
+    iccid: `PENDING-${ref}`,
     orderRef: ref,
-    statusMessage: `✅ Paid! eSIM provisioning... Email incoming in 2 mins!`,
-    deliveryNotice: `Your eSIM QR is being provisioned instantly! Check your email (${email}) - Delivered in 2 minutes. Order Ref: ${ref}`,
-    adminInstruction: `Admin: Go to https://partner.esimcard.com → Buy Packages → ${pkgName} → Buy with $9.40 balance → Email QR to customer`,
+    statusMessage: 'Order recorded! eSIM QR activation is sent to your email / WhatsApp +2348033584736.',
+    deliveryNotice: `Order Ref ${ref} queued for ${email}. WhatsApp support: +2348033584736.`,
+    adminInstruction: `Fulfill eSIM ${pkgName} for ${email} (Ref: ${ref})`,
     isRealProvisioned: false
   };
 
-  // Dispatch Email Notifications to admins and customer via FormSubmit
   try {
-    await fetch("https://formsubmit.co/ajax/goyedagosmess@gmail.com", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    await fetch('https://formsubmit.co/ajax/ifiok82@gmail.com', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        _cc: "goyedagosmess@gmail.com",
         subject: `NEW eSIM ORDER RECEIVED - ${pkgName} - Ref: ${ref}`,
-        message: `NEW eSIM ORDER RECEIVED (MANUAL FULFILLMENT MODE)\n\nPackage: ${pkgName}\nOrder Ref: ${ref}\nCustomer Email: ${email}\n\nADMIN FULFILLMENT INSTRUCTIONS:\n1. Open https://partner.esimcard.com\n2. Buy Packages -> ${pkgName}\n3. Pay with $9.40 balance\n4. Email generated QR Code to ${email}\n\nMerchant Copies Sent To:\n- goyedagosmess@gmail.com\n- goyedagosmess@gmail.com`
+        message: `NEW eSIM ORDER RECEIVED\n\nPackage: ${pkgName}\nOrder Ref: ${ref}\nCustomer Email: ${email}\nSupport WhatsApp: +2348033584736`
       })
     });
   } catch (fsErr: any) {
@@ -3451,51 +3023,9 @@ app.post('/api/esim/provision', async (req, res) => {
 });
 
 
-// 8d. Pi Testnet Webhook Simulation Trigger
-app.post('/api/payments/simulate-webhook', async (req, res) => {
-  const { email, amount, reference, productName } = req.body;
-  if (!email) {
-    return res.status(400).json({ error: 'Missing simulation parameters' });
-  }
-
-  const txRef = reference || `goye-sim-${Date.now()}`;
-  const protocol = req.headers['x-forwarded-proto'] || 'http';
-  const host = req.headers.host || 'localhost:3000';
-  const webhookUrl = `${protocol}://${host}/api/webhooks/payment`;
-
-  try {
-    const payload = {
-      paymentId: txRef,
-      _isSandboxSimulation: true,
-      _simulationSecret: SIMULATION_SECRET,
-      gateway: 'pi_network',
-      amount: Number(amount) || 2,
-      currency: 'PI',
-      customerEmail: email,
-      productName: productName || 'Sirwise AI Academy Web3 Course Module'
-    };
-
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'x-goye-sim-secret': SIMULATION_SECRET
-      },
-      body: JSON.stringify(payload)
-    });
-
-    const responseText = await response.text();
-    res.json({
-      success: true,
-      message: 'Pi Testnet webhook simulation delivered to /api/webhooks/payment',
-      targetUrl: webhookUrl,
-      gatewayResponse: responseText,
-      payloadSent: payload
-    });
-  } catch (err: any) {
-    console.error('Webhook simulation delivery failed:', err);
-    res.status(500).json({ error: 'Failed to deliver simulated webhook', details: err.message });
-  }
+// Simulated webhook testing route disabled for production/Testnet authenticity
+app.post('/api/payments/simulate-webhook', (_req, res) => {
+  return res.status(410).json({ success: false, error: 'Simulated payment webhook is disabled. Use real Pi Testnet payment.' });
 });
 
 // POST /api/admin/verify-payments - Pi Testnet order audit
@@ -4176,9 +3706,7 @@ app.post('/api/content/access', async (req: any, res: any) => {
         unlocked: true,
         accessKey: 'SIRWISE-ACADEMY-VERIFIED-' + Buffer.from(email).toString('hex').substring(0, 10),
         downloadUrls: [
-          'https://www.gasv.store/downloads/sirwise_ai_masterclass_v1.pdf',
-          'https://www.gasv.store/downloads/crypto_web3_guide.pdf',
-          'https://www.gasv.store/downloads/pi_testnet_integration_pack.zip'
+          '/api/pi?action=download&productId=sirwise-academy-full'
         ]
       });
     }
@@ -4192,56 +3720,12 @@ app.post('/api/content/access', async (req: any, res: any) => {
   }
 });
 
-// Dedicated Binary PDF Download Route
-app.get([
-  '/api/download/blueprint',
-  '/api/download',
-  '/downloads/5-Minute-AI-Prompt-Blueprint-Master-SER-Sirwise.pdf',
-  '/downloads/5-Minute-AI-Prompt-Blueprint-TEASER-Sirwise.pdf',
-  '/downloads/5-minute-ai-prompt-blueprint.pdf',
-  '/downloads/5-Minute-AI-Prompt-Blueprint.pdf'
-], (req: any, res: any) => {
-  try {
-    const primaryName = '5-Minute-AI-Prompt-Blueprint-Master-SER-Sirwise.pdf';
-    const filePath = path.join(process.cwd(), 'public', 'downloads', primaryName);
-
-    if (fs.existsSync(filePath)) {
-      const stat = fs.statSync(filePath);
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Length', stat.size);
-      res.setHeader('Content-Disposition', `attachment; filename="${primaryName}"`);
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      const stream = fs.createReadStream(filePath);
-      return stream.pipe(res);
-    } else {
-      // Fallback: generate and send on the fly using jsPDF if file missing
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      doc.setFillColor(17, 17, 17);
-      doc.rect(0, 0, 210, 40, 'F');
-      doc.setFillColor(212, 175, 55);
-      doc.rect(0, 40, 210, 3, 'F');
-      doc.setTextColor(255, 215, 0);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.text('THE 5-MINUTE AI PROMPT BLUEPRINT', 105, 18, { align: 'center' });
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      doc.text('Save 15+ Hours/Week Automating Marketing, Sales & Operations', 105, 26, { align: 'center' });
-      doc.setFontSize(8);
-      doc.setTextColor(212, 175, 55);
-      doc.text('Sirwise AI Web3 Academy | RC BN3583878 | www.gasv.store', 105, 33, { align: 'center' });
-
-      const buffer = Buffer.from(doc.output('arraybuffer'));
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Length', buffer.length);
-      res.setHeader('Content-Disposition', `attachment; filename="${primaryName}"`);
-      return res.status(200).send(buffer);
-    }
-  } catch (err: any) {
-    console.error('Download route error:', err);
-    return res.status(500).json({ error: 'Failed to stream PDF download', details: err.message });
-  }
+// Block all direct/unauthenticated access to protected /downloads/* and /public/downloads/* paths
+app.use(['/downloads', '/public/downloads'], (_req: any, res: any) => {
+  return res
+    .status(403)
+    .setHeader('Content-Type', 'text/plain; charset=utf-8')
+    .send('Forbidden: Verified Pi receipt required via /api/pi?action=download');
 });
 
 // 5. API: Contact Email Dispatcher (Privacy Protected)
@@ -4253,7 +3737,7 @@ app.post('/api/contact/email', async (req: any, res: any) => {
     }
     
     try {
-      await fetch('https://formsubmit.co/ajax/b5ff137904e20ed9fbad829a69fc150b', {
+      await fetch('https://formsubmit.co/ajax/ifiok82@gmail.com', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({
@@ -4274,37 +3758,6 @@ app.post('/api/contact/email', async (req: any, res: any) => {
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Contact dispatch error' });
   }
-});
-
-// Downloads Endpoint for Blueprint & Masterclass files
-app.get([
-  '/downloads/sirwise_ai_masterclass_v1.pdf',
-  '/downloads/5-Minute-AI-Prompt-Blueprint.pdf',
-  '/downloads/5_Minute_AI_Prompt_Blueprint_Sirwise.pdf',
-  '/api/downloads/blueprint'
-], (req: any, res: any) => {
-  const txtPath = path.join(process.cwd(), 'public', 'downloads', '5-Minute-AI-Prompt-Blueprint.txt');
-  if (fs.existsSync(txtPath)) {
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="5-Minute-AI-Prompt-Blueprint.txt"');
-    return res.sendFile(txtPath);
-  }
-  const htmlPath = path.join(process.cwd(), 'public', 'downloads', 'sirwise_ai_masterclass_v1.html');
-  if (fs.existsSync(htmlPath)) {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.sendFile(htmlPath);
-  }
-  res.status(404).send('Blueprint document not found');
-});
-
-app.get('/downloads/5-Minute-AI-Prompt-Blueprint.txt', (req: any, res: any) => {
-  const txtPath = path.join(process.cwd(), 'public', 'downloads', '5-Minute-AI-Prompt-Blueprint.txt');
-  if (fs.existsSync(txtPath)) {
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="5-Minute-AI-Prompt-Blueprint.txt"');
-    return res.sendFile(txtPath);
-  }
-  res.status(404).send('Blueprint text file not found');
 });
 
 // 5.5 API: Free Lead Magnet Capture & Management
@@ -4352,9 +3805,8 @@ app.post(['/api/leads', '/api/leads/subscribe'], async (req: any, res: any) => {
       inMemoryLeads.unshift(leadDoc);
     }
 
-    // Notification trigger for admin
     try {
-      fetch('https://formsubmit.co/ajax/b5ff137904e20ed9fbad829a69fc150b', {
+      fetch('https://formsubmit.co/ajax/ifiok82@gmail.com', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({
@@ -4369,9 +3821,8 @@ app.post(['/api/leads', '/api/leads/subscribe'], async (req: any, res: any) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Lead subscribed successfully. Free instant access unlocked.',
-      lead: leadDoc,
-      downloadUrl: 'https://www.gasv.store/downloads/sirwise_ai_masterclass_v1.pdf'
+      message: 'Lead subscribed successfully.',
+      lead: leadDoc
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || 'Lead subscription failure' });

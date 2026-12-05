@@ -190,7 +190,7 @@ export const GoyeConsultationModal: React.FC<GoyeConsultationModalProps> = ({
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+234 800 000 0000"
+                  placeholder="+2348033584736"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
@@ -295,7 +295,7 @@ export const GoyeConsultationModal: React.FC<GoyeConsultationModalProps> = ({
 
             <div className="pt-2 text-center text-[11px] text-gray-400 flex items-center justify-center gap-4">
               <a
-                href="https://wa.me/2348000000000?text=Hello%20GOYE%20DIGITAL,%20I%20would%20like%20to%20book%20a%20consultation."
+                href="https://wa.me/2348033584736?text=Hello%20GOYE%20DIGITAL,%20I%20would%20like%20to%20book%20a%20consultation."
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-400 hover:underline flex items-center gap-1 font-bold"
@@ -304,9 +304,9 @@ export const GoyeConsultationModal: React.FC<GoyeConsultationModalProps> = ({
                 <span>WhatsApp Direct</span>
               </a>
               <span>•</span>
-              <a href="mailto:goye@gasv.store" className="text-cyan-400 hover:underline flex items-center gap-1 font-bold">
+              <a href="mailto:ifiok82@gmail.com" className="text-cyan-400 hover:underline flex items-center gap-1 font-bold">
                 <Mail size={12} />
-                <span>goye@gasv.store</span>
+                <span>ifiok82@gmail.com</span>
               </a>
             </div>
 

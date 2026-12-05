@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { startPiPayment } from '../lib/piPayment';
+import { startPiPayment, downloadVerifiedProduct } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 export interface ProductItem {
@@ -108,11 +108,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (product.downloadUrl) {
-              window.location.href = product.downloadUrl;
-            } else if (onSelect) {
-              onSelect(product);
-            }
+            downloadVerifiedProduct(product.id, prodName);
           }}
           className="w-full font-black uppercase text-xs tracking-widest py-3.5 rounded-xl transition duration-200 active:scale-95 shadow-md flex items-center justify-center bg-[#FFD700] hover:bg-yellow-400 text-black shadow-yellow-500/20"
         >

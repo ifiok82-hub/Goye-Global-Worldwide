@@ -28,6 +28,17 @@ export interface PiPaymentLifecycleOptions {
 const approvedPaymentIds = new Set<string>();
 const completedPaymentIds = new Set<string>();
 const APPROVE_CLIENT_TIMEOUT_MS = 4150; // Strictly < 4.2s
+const CLIENT_ACTION_TIMEOUT_MS = 15000;
+
+async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs = CLIENT_ACTION_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function clearStalePaymentIds() {
   if (typeof window === 'undefined') return;
@@ -59,7 +70,9 @@ function captureTappedButtons(productId: string, amount: number): Map<HTMLButton
     if (isTapped) {
       const savedOrig =
         btn.dataset.origLabel ||
-        (productId === 'test' ? '🔒 Pi Test Payment (1.0 Pi)' : `🔒 LOCK - ${amount} Pi`);
+        (productId === 'pi-testnet-test'
+          ? '🔒 Run 0.01 Pi Testnet Verification'
+          : `🔒 LOCK - ${amount} Pi`);
       snapshot.set(btn, savedOrig);
     }
   });
@@ -134,21 +147,21 @@ export async function executePiPayment(
     }
 
     // Rule 2: Pi.authenticate(['username', 'payments']) if live session doesn't already have payments scope
-    let username = localStorage.getItem('pi_username') || 'Pioneer';
+    let username = localStorage.getItem('pi_username') || 'Pi Verified Testnet';
     if (!hasLivePiPaymentsSession()) {
       const embedded = isEmbeddedInPiHost();
       if (!embedded) {
         hintTimer = setTimeout(() => {
           if (typeof (window as any).showToast === 'function') {
             (window as any).showToast(
-              'Waiting for Pi Browser... Open via Pi Develop / sandbox.minepi.com if no popup opens',
+              'Waiting for Pi Browser... Open via Pi Browser App if no popup opens',
               'info'
             );
           }
         }, 4000);
       }
 
-      const authTimeoutMs = embedded ? 60000 : 12000;
+      const authTimeoutMs = embedded ? 60000 : 15000;
       const auth = await authenticatePiWithTimeout(['username', 'payments'], authTimeoutMs);
       clearHintTimer();
 
@@ -241,11 +254,15 @@ export async function executePiPayment(
           }
           completedPaymentIds.add(paymentId);
 
-          const res = await fetch(getPiApiUrl('/api/pi?action=complete'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'complete', paymentId, txid, productId }),
-          });
+          const res = await fetchWithTimeout(
+            getPiApiUrl('/api/pi?action=complete'),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'complete', paymentId, txid, productId }),
+            },
+            CLIENT_ACTION_TIMEOUT_MS
+          );
           const data = await res.json().catch(() => ({}));
 
           if (!res.ok || data?.ok === false) {
@@ -257,6 +274,8 @@ export async function executePiPayment(
             localStorage.setItem(`unlocked_${productId}`, 'true');
             localStorage.setItem(`paid_${productId}`, 'true');
             localStorage.setItem(`paid_service_${productId}`, 'true');
+            localStorage.setItem(`pi_payment_${productId}`, paymentId);
+            localStorage.setItem(`pi_txid_${productId}`, txid);
 
             if (
               productId === 'sirwise-academy-full' ||
@@ -266,7 +285,14 @@ export async function executePiPayment(
               localStorage.setItem('sirwise_paid', 'true');
               localStorage.setItem('payment_verified', 'true');
               localStorage.setItem('paid_academy_bundle', 'true');
+              localStorage.setItem('pi_payment_academy_bundle', paymentId);
+              localStorage.setItem('pi_txid_academy_bundle', txid);
               window.dispatchEvent(new Event('academyPaidAccess'));
+            }
+
+            if (productId === 'ai-starter-tripwire' || productId === 'ai-starter-tripwire-pass') {
+              localStorage.setItem('pi_payment_ai-starter-tripwire', paymentId);
+              localStorage.setItem('pi_payment_ai-starter-tripwire-pass', paymentId);
             }
 
             const existingOrders = JSON.parse(localStorage.getItem('live_orders') || '[]');
@@ -277,7 +303,7 @@ export async function executePiPayment(
               productName: memo,
               amount,
               method: 'Pi Network (Testnet)',
-              username,
+              username: 'Pi Verified Testnet',
               status: 'VERIFIED',
               date: new Date().toISOString(),
             });
@@ -313,13 +339,17 @@ export async function executePiPayment(
           clearHintTimer();
           restoreTappedButtons(tappedSnapshot);
           approvedPaymentIds.delete(paymentId);
-          await fetch(getPiApiUrl('/api/pi?action=cancel'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'cancel', paymentId }),
-          }).catch(() => {});
+          await fetchWithTimeout(
+            getPiApiUrl('/api/pi?action=cancel'),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'cancel', paymentId }),
+            },
+            CLIENT_ACTION_TIMEOUT_MS
+          ).catch(() => {});
           if (typeof (window as any).showToast === 'function') {
-            (window as any).showToast('Payment cancelled', 'info');
+            (window as any).showToast('Payment cancelled — tap to try again', 'info');
           }
           if (options?.onCancel) options.onCancel(paymentId);
         },
@@ -330,9 +360,9 @@ export async function executePiPayment(
           if (incompletePayment) {
             await handleIncompletePiPayment(incompletePayment).catch(() => {});
           }
-          const msg = e?.message || (typeof e === 'string' ? e : 'Pi Wallet error — close & reopen Pi Browser if pending');
+          const msg = e?.message || (typeof e === 'string' ? e : 'Pi Wallet error — tap to try again');
           if (typeof (window as any).showToast === 'function') {
-            (window as any).showToast(`Pi payment notice: ${msg}`, 'error');
+            (window as any).showToast(`Pi payment failed: ${msg}. Tap to try again.`, 'error');
           }
           if (options?.onError) options.onError(e);
         },
@@ -345,9 +375,82 @@ export async function executePiPayment(
     restoreTappedButtons(tappedSnapshot);
     console.error('Pi payment exception:', err);
     if (typeof (window as any).showToast === 'function') {
-      (window as any).showToast(`${err?.message || err}`, 'error');
+      (window as any).showToast(`${err?.message || err} — Tap to try again`, 'error');
     }
     if (options?.onError) options.onError(err);
+    return false;
+  }
+}
+
+export function getStoredPaymentReceipt(productId: string): string | null {
+  if (typeof window === 'undefined') return null;
+  const direct = localStorage.getItem(`pi_payment_${productId}`);
+  if (direct) return direct;
+  if (
+    [
+      'academy_bundle',
+      'sirwise-academy-full',
+      'sirwise-certification-programs',
+      'academy-mod-1',
+      'academy-mod-2',
+      'academy-mod-4',
+    ].includes(productId)
+  ) {
+    return (
+      localStorage.getItem('pi_payment_academy_bundle') ||
+      localStorage.getItem('pi_payment_sirwise-academy-full') ||
+      localStorage.getItem('pi_payment_sirwise-certification-programs')
+    );
+  }
+  if (productId === 'ai-starter-tripwire' || productId === 'ai-starter-tripwire-pass') {
+    return (
+      localStorage.getItem('pi_payment_ai-starter-tripwire') ||
+      localStorage.getItem('pi_payment_ai-starter-tripwire-pass')
+    );
+  }
+  return null;
+}
+
+export async function downloadVerifiedProduct(
+  productId: string,
+  title?: string,
+  explicitPaymentId?: string
+): Promise<boolean> {
+  const paymentId = (explicitPaymentId || getStoredPaymentReceipt(productId) || '').trim();
+  const showToast = (msg: string, type = 'info') => {
+    if (typeof (window as any).showToast === 'function') {
+      (window as any).showToast(msg, type);
+    }
+  };
+
+  if (!paymentId) {
+    showToast('Complete Pi Testnet payment first to unlock your verified PDF deliverable.', 'error');
+    return false;
+  }
+
+  try {
+    const endpoint = `${getPiApiUrl('/api/pi?action=download')}&paymentId=${encodeURIComponent(paymentId)}&productId=${encodeURIComponent(productId)}`;
+    const res = await fetchWithTimeout(endpoint, { method: 'GET' }, CLIENT_ACTION_TIMEOUT_MS);
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      showToast(errData?.error || 'Payment receipt could not be verified on Pi Network.', 'error');
+      return false;
+    }
+
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${productId}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+    showToast(`📥 Downloading ${title || productId}.pdf`, 'success');
+    return true;
+  } catch (err: any) {
+    showToast(err?.message || 'Unable to download deliverable right now. Tap to try again.', 'error');
     return false;
   }
 }

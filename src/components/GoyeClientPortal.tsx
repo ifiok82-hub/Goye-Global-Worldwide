@@ -105,7 +105,7 @@ export const GoyeClientPortal: React.FC<GoyeClientPortalProps> = ({
             <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-2">
               <span className="text-[11px] font-bold text-gray-400 uppercase">Assigned Account Manager</span>
               <p className="text-sm font-bold text-white">GOYE Client Operations Team</p>
-              <a href="mailto:goye@gasv.store" className="text-xs text-cyan-400 underline">goye@gasv.store</a>
+              <a href="mailto:ifiok82@gmail.com" className="text-xs text-cyan-400 underline">ifiok82@gmail.com</a>
             </div>
           </div>
         )}
@@ -163,7 +163,7 @@ export const GoyeClientPortal: React.FC<GoyeClientPortalProps> = ({
               Communicate directly with your project manager via WhatsApp or email.
             </p>
             <a
-              href="https://wa.me/2348000000000?text=Hello%20GOYE%20DIGITAL%20Team,%20I%20have%20a%20question%20regarding%20my%20project."
+              href="https://wa.me/2348033584736?text=Hello%20GOYE%20DIGITAL%20Team,%20I%20have%20a%20question%20regarding%20my%20project."
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-500 transition"
@@ -178,14 +178,14 @@ export const GoyeClientPortal: React.FC<GoyeClientPortalProps> = ({
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
             <h3 className="text-lg font-black uppercase text-white">Client Technical Support</h3>
             <p className="text-xs text-gray-300">
-              Need assistance with your live website or AI assistant? Submit a support request or email goye@gasv.store.
+              Need assistance with your live website or AI assistant? Submit a support request or email ifiok82@gmail.com.
             </p>
             <a
-              href="mailto:goye@gasv.store?subject=CLIENT%20SUPPORT%20REQUEST"
+              href="mailto:ifiok82@gmail.com?subject=CLIENT%20SUPPORT%20REQUEST"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-800 text-cyan-400 border border-cyan-500/30 font-bold text-xs"
             >
               <Headphones size={16} />
-              <span>Email Support (goye@gasv.store)</span>
+              <span>Email Support (ifiok82@gmail.com)</span>
             </a>
           </div>
         )}

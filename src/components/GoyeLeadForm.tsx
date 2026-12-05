@@ -145,7 +145,7 @@ export const GoyeLeadForm: React.FC<GoyeLeadFormProps> = ({
                 </button>
 
                 <a
-                  href={`https://wa.me/2348000000000?text=Hello%20GOYE%20DIGITAL,%20I%20just%20submitted%20a%20request%20for%20${encodeURIComponent(businessName || fullName)}.`}
+                  href={`https://wa.me/2348033584736?text=Hello%20GOYE%20DIGITAL,%20I%20just%20submitted%20a%20request%20for%20${encodeURIComponent(businessName || fullName)}.`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-2 hover:bg-emerald-500 transition"
@@ -177,7 +177,7 @@ export const GoyeLeadForm: React.FC<GoyeLeadFormProps> = ({
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. John Doe"
+                    placeholder="Your full name"
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition"
                   />
                 </div>
@@ -209,7 +209,7 @@ export const GoyeLeadForm: React.FC<GoyeLeadFormProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. contact@business.com"
+                    placeholder="you@domain.com"
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition"
                   />
                 </div>
@@ -224,7 +224,7 @@ export const GoyeLeadForm: React.FC<GoyeLeadFormProps> = ({
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. +234 800 000 0000"
+                    placeholder="+2348033584736"
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition"
                   />
                 </div>

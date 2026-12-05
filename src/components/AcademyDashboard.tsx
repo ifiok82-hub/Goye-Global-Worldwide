@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { GraduationCap, CheckCircle, Circle, Play, Lock, ChevronRight, Globe, Award, ShieldCheck, DollarSign, Download, Sparkles, X, FileText, Video, BookOpen, ExternalLink, HelpCircle, CreditCard, Send, Mail } from 'lucide-react';
 import CertificateGenerator from './CertificateGenerator';
 import VideoModalPlayer from './VideoModalPlayer';
-import { startPiPayment } from '../lib/piPayment';
+import { startPiPayment, downloadVerifiedProduct } from '../lib/piPayment';
 
 const showToast = (msg: string, type?: string) => {
   if (typeof (window as any).showToast === 'function') {
@@ -192,7 +192,7 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
 
     // Background FormSubmit notification
     try {
-      fetch('https://formsubmit.co/ajax/goyedagosmess@gmail.com', {
+      fetch('https://formsubmit.co/ajax/ifiok82@gmail.com', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({
@@ -560,7 +560,7 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
             className="w-full bg-black border border-[#333] focus:border-[#FFD700] rounded-xl p-3 text-white text-xs outline-none h-24"
           ></textarea>
           <button type="submit" disabled={isSubmittingSupport} className="w-full bg-[#FFD700] text-black font-black py-3 rounded-xl text-xs hover:bg-yellow-400 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer">
-            <Send size={14} /> {isSubmittingSupport ? 'Sending Inquiry...' : 'Send to support@gasv.store'}
+            <Send size={14} /> {isSubmittingSupport ? 'Sending Inquiry...' : 'Send to ifiok82@gmail.com'}
           </button>
         </form>
       </div>
@@ -676,8 +676,9 @@ export default function AcademyDashboard({ currentUser, userProfile, onPurchase:
                   </div>
                 </div>
                 <button 
-                  onClick={() => onToast && onToast('📥 Downloading ' + activeModule.pdfTitle)} 
-                  className="bg-[#FFD700] text-black font-extrabold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 hover:bg-yellow-400 transition"
+                  type="button"
+                  onClick={() => downloadVerifiedProduct('academy_bundle', activeModule.pdfTitle)} 
+                  className="bg-[#FFD700] text-black font-extrabold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 hover:bg-yellow-400 transition cursor-pointer"
                 >
                   <Download size={14} /> Download
                 </button>

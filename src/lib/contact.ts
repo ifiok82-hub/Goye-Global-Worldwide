@@ -2,7 +2,7 @@
 export const GOYE_WEBSITE_URL = 'https://www.gasv.store';
 
 /**
- * Filter out blocked/invalid emails (ifiok82, godswill, gasv.store, null, ico, incomplete)
+ * Filter out blocked/invalid emails
  */
 export function cleanUserEmail(rawEmail?: string | null): string {
   if (!rawEmail) return '';
@@ -10,7 +10,6 @@ export function cleanUserEmail(rawEmail?: string | null): string {
   if (
     clean.includes('goyedagosmess') ||
     clean.includes('goyedagos') ||
-    clean.includes('ifiok82') ||
     clean.includes('godswill') ||
     clean.includes('gasv.store') ||
     clean.includes('null') ||
@@ -25,10 +24,10 @@ export function cleanUserEmail(rawEmail?: string | null): string {
 }
 
 /**
- * Primary Support: Email support to goyedagosmess@gmail.com
+ * Primary Support: Email support to ifiok82@gmail.com
  */
 export function openGoyeEmailSupport(subject: string = 'Hello GOYE Inquiry RC BN3583878', body: string = '') {
-  const mailtoUrl = `mailto:goyedagosmess@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const mailtoUrl = `mailto:ifiok82@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   window.location.href = mailtoUrl;
 }
 

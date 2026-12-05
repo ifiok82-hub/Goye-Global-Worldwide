@@ -1,7 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
@@ -15,17 +16,26 @@ export default defineConfig(() => {
         transformIndexHtml(html: string) {
           return html
             .replace(/<script[^>]+src=["']\/@vite\/client["'][^>]*><\/script>\s*/g, '')
-            .replace(/<script[^>]+type=["']module["'][^>]*>\s*import\s+\{\s*injectIntoGlobalHook[\s\S]*?<\/script>\s*/g, '')
+            .replace(/<script[^>]+type=["']module["'][^>]*>\s*import\s+\{\s*injectIntoGlobalHook[\s\S]*?<\/script>\s*/g, '');
+        },
+      },
+      {
+        name: 'strip-protected-downloads-from-dist',
+        closeBundle() {
+          const protectedDistDir = path.resolve(__dirname, 'dist', 'downloads');
+          if (fs.existsSync(protectedDistDir)) {
+            fs.rmSync(protectedDistDir, { recursive: true, force: true });
+          }
         },
       },
       VitePWA({
         registerType: 'autoUpdate',
         workbox: {
           maximumFileSizeToCacheInBytes: 5000000,
-          navigateFallbackDenylist: [/^\/api\//, /^\/pi-app-validation\.txt$/, /^\/validation-key\.txt$/]
+          navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/pi-app-validation\.txt$/, /^\/validation-key\.txt$/],
         },
         devOptions: {
-          enabled: false
+          enabled: false,
         },
         manifest: {
           id: '/',
@@ -41,10 +51,10 @@ export default defineConfig(() => {
           icons: [
             { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-          ]
-        }
-      })
+            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+      }),
     ],
     resolve: {
       alias: {
@@ -52,8 +62,6 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // The preview server is mounted behind Express without Vite's WebSocket
-      // upgrade handler, so the injected HMR client cannot connect reliably.
       hmr: false,
       watch: null,
     },

@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+
 // Single Vercel Serverless Function (/api/pi.ts) handling all Pi Testnet actions via ?action=
 
 const DEFAULT_PI_APP_ID = 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr';
@@ -85,6 +88,40 @@ const SERVER_PRODUCT_CATALOG: Record<string, number> = {
   branding: 2,
 };
 
+function isAllowedOrigin(origin: string): boolean {
+  if (!origin) return false;
+  try {
+    const u = new URL(origin);
+    const host = u.hostname.toLowerCase();
+    return (
+      origin === 'https://goyestoreuwg6251.pinet.com' ||
+      origin === 'https://gasv.store' ||
+      origin === 'https://www.gasv.store' ||
+      host.endsWith('.pinet.com') ||
+      host.endsWith('.vercel.app') ||
+      host.endsWith('.run.app') ||
+      host.endsWith('.cloudworkstations.dev') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function applyCorsHeaders(req: any, res: any) {
+  const origin = String(req.headers?.origin || '').trim();
+  if (isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', 'https://gasv.store');
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+}
+
 function getCatalogPrice(productId?: string | null): number | null {
   if (!productId || typeof productId !== 'string') return null;
   const key = productId.trim();
@@ -125,6 +162,49 @@ function validateAmount(productId: string | undefined | null, piAmount: unknown)
   return { valid: true, expected, actual, error: null };
 }
 
+const ACADEMY_BUNDLE_IDS = new Set([
+  'academy_bundle',
+  'sirwise-academy-full',
+  'sirwise-certification-programs',
+  'academy-mod-1',
+  'academy-mod-2',
+  'academy-mod-4',
+]);
+
+const STARTER_ALIAS_IDS = new Set(['ai-starter-tripwire', 'ai-starter-tripwire-pass']);
+
+function isAuthorizedProductMatch(receiptProductId: string | undefined, requestedProductId: string): boolean {
+  if (!receiptProductId) return true;
+  if (receiptProductId === requestedProductId) return true;
+  if (STARTER_ALIAS_IDS.has(receiptProductId) && STARTER_ALIAS_IDS.has(requestedProductId)) return true;
+  if (
+    ['academy_bundle', 'sirwise-academy-full', 'sirwise-certification-programs'].includes(receiptProductId) &&
+    ACADEMY_BUNDLE_IDS.has(requestedProductId)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function resolveProtectedPdfPath(productId: string): { filename: string; fullPath: string } | null {
+  const cleanId = productId.startsWith('gig:') ? productId.slice(4) : productId;
+  if (getCatalogPrice(productId) === null && getCatalogPrice(cleanId) === null) {
+    return null;
+  }
+  const safeId = cleanId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeId || safeId !== cleanId) return null;
+
+  const baseDir = path.resolve(process.cwd(), 'public', 'downloads');
+  const candidate = path.resolve(baseDir, `${safeId}.pdf`);
+  if (!candidate.startsWith(baseDir + path.sep)) {
+    return null;
+  }
+  if (!fs.existsSync(candidate)) {
+    return null;
+  }
+  return { filename: `${safeId}.pdf`, fullPath: candidate };
+}
+
 async function parseBody(req: any): Promise<any> {
   let body = req.body;
   if (!body && req.readable) {
@@ -148,12 +228,10 @@ async function parseBody(req: any): Promise<any> {
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  applyCorsHeaders(req, res);
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const apiKey = (process.env.PI_NETWORK_API_KEY || process.env.PI_API_KEY || '')
+  const apiKey = (process.env.PI_API_KEY || process.env.PI_NETWORK_API_KEY || '')
     .trim()
     .replace(/^['"]|['"]$/g, '');
   const appId = (process.env.PI_APP_ID || DEFAULT_PI_APP_ID).trim();
@@ -162,27 +240,98 @@ export default async function handler(req: any, res: any) {
   const body = req.method === 'GET' ? {} : await parseBody(req);
   const action = (url.searchParams.get('action') || body?.action || 'health').toLowerCase();
 
+  if (action === 'forbidden') {
+    return res
+      .status(403)
+      .setHeader('Content-Type', 'text/plain; charset=utf-8')
+      .send('Forbidden: Verified Pi receipt required via /api/pi?action=download');
+  }
+
   if (req.method === 'GET' && action === 'health') {
     return res.status(200).json({
       ok: true,
+      success: true,
       hasKey: !!apiKey,
+      piServerKeyConfigured: !!apiKey,
+      environment: 'testnet',
       appId,
       sandbox: true,
       functions: 1,
     });
   }
 
-  if (req.method !== 'POST') {
-    return res.status(405).json({ ok: false, piStatus: 405, error: 'Method not allowed', details: null });
-  }
-
   if (!apiKey) {
     return res.status(500).json({
       ok: false,
       piStatus: 500,
-      error: 'PI_API_KEY / PI_NETWORK_API_KEY missing in server environment',
+      error: 'PI_API_KEY MISSING IN VERCEL',
       details: null,
     });
+  }
+
+  if (action === 'download' && (req.method === 'GET' || req.method === 'POST')) {
+    const paymentId = String(url.searchParams.get('paymentId') || body?.paymentId || body?.payment_id || '').trim();
+    const productId = String(url.searchParams.get('productId') || body?.productId || '').trim();
+
+    if (!paymentId || !productId) {
+      return res.status(403).json({
+        ok: false,
+        piStatus: 403,
+        error: 'Forbidden: paymentId and productId are required for download verification',
+      });
+    }
+
+    const pdfTarget = resolveProtectedPdfPath(productId);
+    if (!pdfTarget) {
+      return res.status(404).json({ ok: false, piStatus: 404, error: 'Deliverable not found in protected catalog' });
+    }
+
+    try {
+      const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`, {
+        method: 'GET',
+        headers: { Authorization: `Key ${apiKey}` },
+      });
+      const paymentData: any = await piRes.json().catch(() => ({}));
+
+      if (!piRes.ok) {
+        return res.status(403).json({
+          ok: false,
+          piStatus: piRes.status,
+          error: 'Forbidden: Unable to verify Pi receipt with Pi Network API',
+        });
+      }
+
+      const isCompleted = paymentData?.status?.developer_completed === true;
+      const isCancelled = paymentData?.status?.cancelled === true;
+      const hasTx = Boolean(paymentData?.transaction?.txid) && paymentData?.transaction?.verified !== false;
+      const receiptProductId = paymentData?.metadata?.productId ? String(paymentData.metadata.productId) : undefined;
+      const productMatches = isAuthorizedProductMatch(receiptProductId, productId);
+      const amountCheck = validateAmount(receiptProductId || productId, paymentData?.amount);
+
+      if (!isCompleted || isCancelled || !hasTx || !productMatches || !amountCheck.valid) {
+        return res.status(403).json({
+          ok: false,
+          piStatus: 403,
+          error: 'Forbidden: Pi receipt not completed, cancelled, or product mismatch',
+        });
+      }
+
+      const pdfBuffer = fs.readFileSync(pdfTarget.fullPath);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${pdfTarget.filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(pdfBuffer);
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        piStatus: 500,
+        error: err?.message || 'Failed to verify Pi download receipt',
+      });
+    }
+  }
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ ok: false, piStatus: 405, error: 'Method not allowed', details: null });
   }
 
   if (action === 'incomplete') {
@@ -203,7 +352,11 @@ export default async function handler(req: any, res: any) {
       });
       const text = await r.text().catch(() => '');
       let data: any = {};
-      try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { raw: text };
+      }
       console.log('INCOMPLETE', piPath.toUpperCase(), paymentId, r.status);
       return res.status(200).json({
         ok: true,
@@ -241,6 +394,10 @@ export default async function handler(req: any, res: any) {
   const txid = body.txid || body.txId || body.transactionId;
   if (action === 'complete' && !txid) {
     return res.status(400).json({ ok: false, piStatus: 400, error: 'Missing txid', details: null });
+  }
+
+  if (action === 'approve') {
+    console.log('APPROVE START', paymentId, 'KEY EXISTS?', !!apiKey, 'Origin:', req.headers?.origin || 'none');
   }
 
   try {
@@ -288,7 +445,7 @@ export default async function handler(req: any, res: any) {
 
     if (action === 'approve' || action === 'complete') {
       const authoritativeProductId = data?.metadata?.productId || requestedProductId;
-      if ((action === 'approve' && (authoritativeProductId || data?.amount !== undefined)) || (action === 'complete' && authoritativeProductId && data?.amount !== undefined)) {
+      if (authoritativeProductId && data?.amount !== undefined) {
         const check = validateAmount(authoritativeProductId, data?.amount);
         if (!check.valid) {
           if (action === 'approve') {

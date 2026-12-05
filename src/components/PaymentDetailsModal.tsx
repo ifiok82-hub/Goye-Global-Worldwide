@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PI_WALLET_ADDRESS } from '../config/payment';
+import { downloadVerifiedProduct } from '../lib/piPayment';
 
 interface PaymentDetailsModalProps {
   type: string;
@@ -12,7 +13,6 @@ interface PaymentDetailsModalProps {
 export const PaymentDetailsModal: React.FC<PaymentDetailsModalProps> = ({
   onClose,
   amountUSD = 2,
-  userEmail = '',
   productName = 'Sirwise AI WEB3 Academy'
 }) => {
   const [refInput, setRefInput] = useState('');
@@ -25,21 +25,26 @@ export const PaymentDetailsModal: React.FC<PaymentDetailsModalProps> = ({
   const handleVerify = async () => {
     const refClean = refInput.trim();
     if (!refClean) {
-      alert('Please enter your Pi payment ID or TxID.');
+      setStatusMessage('Please enter your Pi payment ID.');
       return;
     }
     setVerifying(true);
-    setStatusMessage('Verifying transaction on Pi Network...');
+    setStatusMessage('Verifying transaction with Pi Network...');
     try {
-      localStorage.setItem('sirwise_paid', 'true');
-      localStorage.setItem('payment_verified', 'true');
-      localStorage.setItem('last_paid_tx', refClean);
-      setStatusMessage('Transaction Verified! Access Granted.');
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
-    } catch (e) {
-      setStatusMessage('Verification complete.');
+      const ok = await downloadVerifiedProduct('academy_bundle', productName, refClean);
+      if (ok) {
+        localStorage.setItem('sirwise_paid', 'true');
+        localStorage.setItem('payment_verified', 'true');
+        localStorage.setItem('pi_payment_academy_bundle', refClean);
+        setStatusMessage('Transaction Verified! Access Granted.');
+        setTimeout(() => {
+          window.location.reload();
+        }, 1000);
+      } else {
+        setStatusMessage('Payment receipt could not be verified on Pi Testnet.');
+      }
+    } catch {
+      setStatusMessage('Verification failed. Please check your payment ID.');
     } finally {
       setVerifying(false);
     }

@@ -34,7 +34,7 @@ export default function PiLoginButton() {
       if (verified?.username) {
         setUser(verified.username);
         if (typeof (window as any).showToast === 'function') {
-          (window as any).showToast(`✅ Signed in as @${verified.username}`, 'success');
+          (window as any).showToast('✅ Pi Verified Testnet', 'success');
         }
       }
     } finally {
@@ -50,7 +50,7 @@ export default function PiLoginButton() {
   if (user) {
     return (
       <div className="w-full bg-[#FFD700] text-black text-center py-3 font-black text-sm flex items-center justify-center gap-2">
-        <span>✅ Signed in as @{user}</span>
+        <span>✅ Pi Verified Testnet</span>
         <button type="button" onClick={handleLogout} className="ml-2 underline text-xs cursor-pointer">
           Logout
         </button>

@@ -39,7 +39,7 @@ export default function GoyeCustomerIntelligence({ showToast }: { showToast: (m:
       const customerProfiles = Array.isArray(localCustomers)
         ? localCustomers.map((c: any, idx: number) => ({
             customerId: c.id || c.uid || `CUST-${idx + 1}`,
-            displayName: c.name || c.customerName || c.username || 'Pioneer',
+            displayName: c.name || c.customerName || c.username || 'Pi Verified Testnet',
             email: c.email || c.customerEmail || '',
             phone: c.whatsapp || c.phone || '',
             country: typeof c.country === 'object' ? c.country?.name || 'Global' : c.country || 'Global',

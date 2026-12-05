@@ -23,7 +23,21 @@ import { SPECIALIZATIONS, Specialization } from './data/specializations';
 import { safeParse } from './utils/safeParse';
 import { getPaymentEnvironment } from './utils/paymentAdapter';
 import { loginWithPi, isPiEnvironment } from './lib/piAuth';
+import { downloadVerifiedProduct, startPiPayment } from './lib/piPayment';
 import PiLoginButton from './components/PiLoginButton';
+
+function isAuthorizedPiAdmin(): boolean {
+  if (typeof window === 'undefined') return false;
+  const candidate = (
+    localStorage.getItem('pi_username_trusted') ||
+    localStorage.getItem('pi_username') ||
+    ''
+  )
+    .replace(/^@/, '')
+    .trim()
+    .toLowerCase();
+  return candidate === 'ifiok1967';
+}
 export default function App() {
   const env = getPaymentEnvironment();
   // Clear any stale payment IDs on page load and log JS errors without red box
@@ -71,7 +85,13 @@ export default function App() {
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [logoTaps, setLogoTaps] = useState(0);
-  const [showAdmin, setShowAdmin] = useState(false);
+  const [showAdmin, setShowAdmin] = useState(() => {
+    const path = window.location.pathname.replace('/', '').trim().toLowerCase();
+    const hash = window.location.hash.replace('#', '').trim().toLowerCase();
+    const route = path || hash;
+    return route === 'admin' || route === 'admin-dashboard';
+  });
+  const [, setPiAuthTick] = useState(0);
   const logoTapTimerRef = useRef<any>(null);
 
   const handleFooterLogoTap = () => {
@@ -108,15 +128,19 @@ export default function App() {
 
     // Local Storage Session Auth Restore (PWA requirement)
     const storedEmail = localStorage.getItem('user_email');
-    if (storedEmail) {
+    if (storedEmail && !storedEmail.toLowerCase().includes('pioneer@gasv.store')) {
       setCurrentUser({ uid: 'usr_' + storedEmail.split('@')[0], email: storedEmail });
       setUserProfile({ uid: 'usr_' + storedEmail.split('@')[0], email: storedEmail, displayName: storedEmail.split('@')[0] });
-    } else {
-      localStorage.setItem('user_email', 'pioneer@gasv.store');
-      localStorage.setItem('customer_email', 'pioneer@gasv.store');
-      setCurrentUser({ uid: 'usr_pioneer', email: 'pioneer@gasv.store' });
-      setUserProfile({ uid: 'usr_pioneer', email: 'pioneer@gasv.store', displayName: 'Pioneer' });
+    } else if (storedEmail?.toLowerCase().includes('pioneer@gasv.store')) {
+      localStorage.removeItem('user_email');
+      localStorage.removeItem('customer_email');
     }
+
+    const syncAuth = () => setPiAuthTick((t) => t + 1);
+    window.addEventListener('piAuthChanged', syncAuth);
+    return () => {
+      window.removeEventListener('piAuthChanged', syncAuth);
+    };
   }, []);
 
   useEffect(() => {
@@ -158,14 +182,16 @@ export default function App() {
     };
   }, []);
 
-  const handleManualVerificationCheck = (e: React.FormEvent) => {
+  const handleManualVerificationCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     const input = (document.getElementById('manualVerifyInput') as HTMLInputElement)?.value.trim();
+    const selectedId = (document.getElementById('manualVerifyProduct') as HTMLSelectElement)?.value || 'academy_bundle';
     if (!input) {
-      showToast('Please enter a Pi payment reference or Tx Hash.', 'error');
+      showToast('Please enter a Pi payment ID to verify and download.', 'error');
       return;
     }
-    showToast(`⏳ Checking reference: ${input}... Status: Pending Review.`, 'info');
+    const prod = displayProducts.find((p) => p.id === selectedId);
+    await downloadVerifiedProduct(selectedId, prod?.name || selectedId, input);
   };
 
   const navigateTo = (newTab: string) => {
@@ -390,50 +416,81 @@ export default function App() {
             <div className="bg-[#0c0c0c] border border-zinc-800 rounded-2xl p-6 space-y-4">
               <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
                 <ShieldCheck size={18} className="text-[#FFD700]" />
-                <span>Verify Pi Payment Reference</span>
+                <span>Verify Pi Payment Receipt &amp; Download</span>
               </h3>
               <p className="text-xs text-gray-400 leading-relaxed">
-                If you made a payment on Pi Network, enter your username, payment ID, or Tx Hash below for instant confirmation.
+                Enter your completed Pi Testnet payment ID and select your product to verify your receipt and download your PDF deliverable.
               </p>
 
               <form onSubmit={handleManualVerificationCheck} className="flex flex-col sm:flex-row gap-3">
+                <select
+                  id="manualVerifyProduct"
+                  defaultValue="academy_bundle"
+                  className="bg-black border border-zinc-800 p-3.5 rounded-xl text-white outline-none focus:border-[#FFD700] text-xs font-semibold"
+                >
+                  {displayProducts.map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name}
+                    </option>
+                  ))}
+                </select>
                 <input 
                   type="text" 
                   id="manualVerifyInput"
-                  placeholder="Enter Pi payment ID, username, or Tx Hash..."
+                  placeholder="Enter Pi payment ID..."
                   className="flex-1 bg-black border border-zinc-800 p-3.5 rounded-xl text-white outline-none focus:border-[#FFD700] text-xs font-semibold"
                 />
                 <button 
                   type="submit"
                   className="bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl transition duration-150 cursor-pointer"
                 >
-                  Verify Reference
+                  Verify &amp; Download
                 </button>
               </form>
             </div>
 
-            {/* Free Download Blueprint */}
+            {/* Verified Catalog Deliverables */}
             <div className="space-y-4">
-              <h3 className="text-xs font-black uppercase tracking-widest text-[#FFD700]">Free Introductory Material</h3>
-              <div className="bg-[#0c0c0c] border border-zinc-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center justify-center text-xl font-bold text-[#FFD700]">
-                    📄
-                  </div>
-                  <div>
-                    <h4 className="text-white font-extrabold text-sm uppercase">5-Minute AI Prompt Blueprint (Teaser)</h4>
-                    <p className="text-gray-400 text-xs">High-income digital consulting teaser prompt workbook (PDF).</p>
-                  </div>
-                </div>
-
-                <a 
-                  href="/5-Minute-AI-Prompt-Blueprint-Master-SER-Sirwise.pdf" 
-                  download="5-Minute-AI-Prompt-Blueprint-Teaser-Sirwise.pdf"
-                  className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[#FFD700] text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-2 transition"
-                >
-                  <Download size={14} />
-                  <span>Download PDF</span>
-                </a>
+              <h3 className="text-xs font-black uppercase tracking-widest text-[#FFD700]">Verified Digital Deliverables</h3>
+              <div className="grid gap-3">
+                {displayProducts.slice(0, 6).map((prod) => {
+                  const unlocked =
+                    typeof window !== 'undefined' &&
+                    (localStorage.getItem(`paid_${prod.id}`) === 'true' ||
+                      localStorage.getItem(`unlocked_${prod.id}`) === 'true');
+                  return (
+                    <div key={prod.id} className="bg-[#0c0c0c] border border-zinc-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center justify-center text-xl font-bold text-[#FFD700]">
+                          📄
+                        </div>
+                        <div>
+                          <h4 className="text-white font-extrabold text-sm uppercase">{prod.name}</h4>
+                          <p className="text-gray-400 text-xs">{unlocked ? 'Pi Testnet Payment Verified — Ready to download PDF' : 'Locked — Complete Pi Testnet payment to unlock PDF'}</p>
+                        </div>
+                      </div>
+                      {unlocked ? (
+                        <button
+                          type="button"
+                          onClick={() => downloadVerifiedProduct(prod.id, prod.name)}
+                          className="bg-[#FFD700] hover:bg-yellow-400 text-black text-xs font-black px-4 py-2.5 rounded-lg flex items-center gap-2 transition cursor-pointer"
+                        >
+                          <Download size={14} />
+                          <span>Download PDF</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startPiPayment({ id: prod.id, title: prod.name, piPrice: Number(prod.piPrice) || 2 })}
+                          className="bg-zinc-900 hover:bg-zinc-800 border border-[#FFD700]/40 text-[#FFD700] text-xs font-black px-4 py-2.5 rounded-lg flex items-center gap-2 transition cursor-pointer"
+                        >
+                          <Lock size={14} />
+                          <span>🔒 LOCK - {Number(prod.piPrice) || 2} Pi</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -475,7 +532,7 @@ export default function App() {
       {showAdmin && (
         <div className="fixed inset-0 bg-black/95 backdrop-blur-md z-[99999] overflow-y-auto p-4 sm:p-6">
           <div className="max-w-6xl mx-auto">
-            {Boolean(typeof window !== 'undefined' && localStorage.getItem('pi_username_trusted')) ? (
+            {isAuthorizedPiAdmin() ? (
               <AdminDashboard 
                 showToast={showToast} 
                 onClose={() => setShowAdmin(false)} 
@@ -499,7 +556,9 @@ export default function App() {
                     Pi Network Admin Verification
                   </h3>
                   <p className="text-xs text-gray-400 leading-relaxed">
-                    Master Admin Console is restricted to authenticated Pi Network users. Authenticate with your Pi Browser account to access order logs, customer intelligence, and payment settings.
+                    {localStorage.getItem('pi_username_trusted')
+                      ? 'Authorized administrator Pi account required to access Store Management Suite.'
+                      : 'Master Admin Console is restricted to the authorized Pi Network administrator account. Authenticate inside Pi Browser to continue.'}
                   </p>
                   <button
                     type="button"
@@ -509,14 +568,18 @@ export default function App() {
                         return;
                       }
                       const res = await loginWithPi();
-                      if (res?.username || localStorage.getItem('pi_username_trusted')) {
+                      setPiAuthTick((t) => t + 1);
+                      const cleanName = (res?.username || '').replace(/^@/, '').trim().toLowerCase();
+                      if (cleanName === 'ifiok1967' || isAuthorizedPiAdmin()) {
                         showToast('✅ Pi Network Admin Authenticated', 'success');
+                      } else if (res?.username) {
+                        showToast('Authorized administrator Pi account required.', 'error');
                       }
                     }}
                     className="w-full py-3.5 rounded-xl bg-[#7D2AE7] hover:bg-purple-700 text-white font-black text-xs uppercase tracking-widest transition cursor-pointer flex items-center justify-center gap-2 shadow-lg"
                   >
                     <span>π</span>
-                    <span>Login with Pi Network</span>
+                    <span>{localStorage.getItem('pi_username_trusted') ? 'Switch Pi Account' : 'Login with Pi Network'}</span>
                   </button>
                 </div>
               </div>

@@ -61,7 +61,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onToast }) => {
               <h3 className="text-lg font-black text-white">Email Inquiries</h3>
             </div>
             <p className="text-xs text-gray-300 break-all font-mono">
-              support@gasv.store
+              ifiok82@gmail.com
             </p>
             <p className="text-[11px] text-gray-500">
               For corporate proposals, course registrations, soft copy design briefs, and accounting verification.
@@ -69,7 +69,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onToast }) => {
           </div>
 
           <a
-            href="mailto:support@gasv.store"
+            href="mailto:ifiok82@gmail.com"
             className="w-full inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white font-black text-xs uppercase tracking-wider py-3 rounded-xl border border-zinc-700 transition"
           >
             <Mail size={14} />
@@ -162,7 +162,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onToast }) => {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Mary Okon"
+                  placeholder="Your full name"
                   className="w-full bg-black/60 border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-[#0088FF]"
                 />
               </div>
@@ -176,7 +176,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onToast }) => {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. mary@gmail.com"
+                  placeholder="you@domain.com"
                   className="w-full bg-black/60 border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-[#0088FF]"
                 />
               </div>

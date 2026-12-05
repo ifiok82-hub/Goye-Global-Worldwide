@@ -17,8 +17,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: false,
     isDeleted: false,
-    downloadUrl: 'https://gasv.store/validation-key.txt',
-    filePath: 'https://gasv.store/validation-key.txt',
+    downloadUrl: '/downloads/pi-testnet-test.pdf',
+    filePath: '/downloads/pi-testnet-test.pdf',
     description: 'Official Pi Network Developer Portal Testnet Verification Product. Test User-to-App payment inside Pi Browser (0.01 Pi Testnet).',
     features: [
       'Pi Developer Portal Checklist Verification',
@@ -44,8 +44,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/#downloads',
-    filePath: 'https://www.gasv.store/#downloads',
+    downloadUrl: '/downloads/ai-starter-tripwire-pass.pdf',
+    filePath: '/downloads/ai-starter-tripwire-pass.pdf',
     description: '3 High-Impact Copy-Paste Prompts + 1GB Travel eSIM Trial + 1-Day Access Pass to Sirwise AI Academy.',
     features: [
       '3 High-Impact Copy-Paste Prompts',
@@ -70,8 +70,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/digital-documentation-archiving.pdf',
+    filePath: '/downloads/digital-documentation-archiving.pdf',
     description: 'OCR text recognition, encrypted Google Drive cloud archives, and ISO 15489 compliant document management.',
     features: [
       'OCR-Searchable High-Compression PDF Archives',
@@ -97,8 +97,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Dubai%20eSIM%201GB',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Dubai%20eSIM%201GB',
+    downloadUrl: '/downloads/dubai-esim-1gb.pdf',
+    filePath: '/downloads/dubai-esim-1gb.pdf',
     description: 'Instant 1GB Dubai high-speed 5G/4G eSIM profile delivered via WhatsApp & Email within 60 seconds.',
     features: ['Instant WhatsApp QR Delivery', '1GB High-Speed 5G/4G UAE Data', 'Valid 3 Days in Dubai & UAE']
   },
@@ -121,8 +121,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Dubai%20Unlimited%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Dubai%20Unlimited%20eSIM',
+    downloadUrl: '/downloads/dubai-esim-unlimited.pdf',
+    filePath: '/downloads/dubai-esim-unlimited.pdf',
     description: 'Unlimited High-Speed 5G/4G Dubai eSIM valid for 10 Days. Instant delivery via WhatsApp QR code & email.',
     features: ['Unlimited UAE 5G/4G Data', 'Valid 10 Days across Dubai & UAE', 'Instant WhatsApp QR Activation']
   },
@@ -145,8 +145,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20GOYE%20eSIM%20Global',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20GOYE%20eSIM%20Global',
+    downloadUrl: '/downloads/esim-global.pdf',
+    filePath: '/downloads/esim-global.pdf',
     description: 'Global roaming eSIM valid in 190+ countries with 1GB data for 7 days. Instant QR activation.',
     features: ['190+ Countries Worldwide', '1GB High-Speed Roaming Data', 'Instant QR Code Activation']
   },
@@ -169,8 +169,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20GOYE%20eSIM%20Global%205GB',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20GOYE%20eSIM%20Global%205GB',
+    downloadUrl: '/downloads/esim-global-5gb.pdf',
+    filePath: '/downloads/esim-global-5gb.pdf',
     description: 'Premium 5GB Global Data Package valid in 190+ countries for 30 days. High-speed 5G/4G roaming.',
     features: ['190+ Countries Coverage', '5GB 30-Day Global Roaming', 'Zero Roaming Fees']
   },
@@ -193,8 +193,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20USA%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20USA%20eSIM',
+    downloadUrl: '/downloads/esim-usa-5gb.pdf',
+    filePath: '/downloads/esim-usa-5gb.pdf',
     description: 'AT&T / T-Mobile USA 5GB 5G/4G Data eSIM valid for 15 Days. Instant delivery.',
     features: ['AT&T & T-Mobile Network', '5GB High-Speed Data', 'Instant QR Profile']
   },
@@ -217,8 +217,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20UK%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20UK%20eSIM',
+    downloadUrl: '/downloads/esim-uk-5gb.pdf',
+    filePath: '/downloads/esim-uk-5gb.pdf',
     description: 'EE & Vodafone UK 5GB High-Speed Data eSIM valid for 15 Days.',
     features: ['EE & Vodafone UK Networks', '5GB 5G/4G LTE Data', 'Instant Setup']
   },
@@ -242,8 +242,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Canada%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Canada%20eSIM',
+    downloadUrl: '/downloads/esim-canada-5gb.pdf',
+    filePath: '/downloads/esim-canada-5gb.pdf',
     description: 'Rogers / Bell / Telus Canada 5GB Data eSIM valid for 15 Days across all Canadian provinces.',
     features: ['Rogers & Bell Networks', '5GB 5G Data', 'Instant WhatsApp QR']
   },
@@ -266,8 +266,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Europe%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Europe%20eSIM',
+    downloadUrl: '/downloads/esim-europe-10gb.pdf',
+    filePath: '/downloads/esim-europe-10gb.pdf',
     description: 'Seamless roaming across 30 European countries with 10GB data.',
     features: ['30 European Countries', '10GB High-Speed 5G', '30 Days Validity']
   },
@@ -290,8 +290,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Asia%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Asia%20eSIM',
+    downloadUrl: '/downloads/esim-asia-5gb.pdf',
+    filePath: '/downloads/esim-asia-5gb.pdf',
     description: 'High-speed 5GB data valid in Singapore, Malaysia, Thailand, Vietnam, Philippines, Indonesia & Hong Kong.',
     features: ['12 Asian Countries', '5GB High-Speed 5G', '15 Days Validity']
   },
@@ -314,8 +314,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20France%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20France%20eSIM',
+    downloadUrl: '/downloads/esim-france-10gb.pdf',
+    filePath: '/downloads/esim-france-10gb.pdf',
     description: 'Orange & SFR France 10GB 5G/4G eSIM profile. Instant delivery for Paris & French territories.',
     features: ['Orange & SFR Networks', '10GB 5G Data', 'Valid 30 Days']
   },
@@ -338,8 +338,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Germany%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Germany%20eSIM',
+    downloadUrl: '/downloads/esim-germany-10gb.pdf',
+    filePath: '/downloads/esim-germany-10gb.pdf',
     description: 'Telekom & Vodafone Germany 10GB 5G eSIM profile. High-speed nationwide data.',
     features: ['Telekom Germany Network', '10GB 5G Data', '30 Days Validity']
   },
@@ -362,8 +362,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Japan%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Japan%20eSIM',
+    downloadUrl: '/downloads/esim-japan-1gb.pdf',
+    filePath: '/downloads/esim-japan-1gb.pdf',
     description: 'NTT Docomo Japan 1GB High-Speed eSIM profile. Perfect for Tokyo, Osaka & Kyoto travelers.',
     features: ['NTT Docomo Network', '1GB High-Speed Data', '7 Days Validity']
   },
@@ -386,8 +386,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Turkey%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Turkey%20eSIM',
+    downloadUrl: '/downloads/esim-turkey-1gb.pdf',
+    filePath: '/downloads/esim-turkey-1gb.pdf',
     description: 'Turkcell & Vodafone Turkey 1GB Data eSIM profile for Istanbul, Antalya & Cappadocia.',
     features: ['Turkcell 5G Network', '1GB High-Speed Data', '7 Days Validity']
   },
@@ -410,8 +410,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Saudi%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20Saudi%20eSIM',
+    downloadUrl: '/downloads/esim-saudi-3gb.pdf',
+    filePath: '/downloads/esim-saudi-3gb.pdf',
     description: 'STC / Mobily Saudi Arabia 3GB High-Speed eSIM. Ideal for Hajj, Umrah & Riyadh business travel.',
     features: ['STC & Mobily Networks', '3GB High-Speed Data', '14 Days Validity']
   },
@@ -434,8 +434,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20South%20Africa%20eSIM',
-    filePath: 'https://wa.me/2348033584736?text=Hi%20GOYE%20Store%2C%20I%20purchased%20South%20Africa%20eSIM',
+    downloadUrl: '/downloads/esim-south-africa-5gb.pdf',
+    filePath: '/downloads/esim-south-africa-5gb.pdf',
     description: 'MTN & Vodacom South Africa 5GB Data eSIM profile valid for Johannesburg, Cape Town & Durban.',
     features: ['MTN & Vodacom Networks', '5GB 5G/4G Data', '15 Days Validity']
   },
@@ -458,8 +458,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/web3-starter-toolkit.pdf',
+    filePath: '/downloads/web3-starter-toolkit.pdf',
     features: ['25 High-Yield Business AI Prompts', 'Web3 Wallet Security & Setup Cheatsheet', 'VIP Access Pass to Academy Community Group']
   },
 
@@ -478,8 +478,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/1000-prompts.pdf',
+    filePath: '/downloads/1000-prompts.pdf',
     features: ['1000 High-Converting Prompts', 'ChatGPT & Claude Ready', 'Workflow Blueprint']
   },
 
@@ -501,8 +501,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/gpt-master-pack.pdf',
+    filePath: '/downloads/gpt-master-pack.pdf',
     features: ['5,000+ Master Prompts', 'Cold Email & Sales Copy Workflows', 'Business Process Automation']
   },
 
@@ -524,8 +524,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/downloads/5-Minute-AI-Prompt-Blueprint-Master-SER-Sirwise.pdf',
-    filePath: 'https://www.gasv.store/downloads/5-Minute-AI-Prompt-Blueprint-Master-SER-Sirwise.pdf',
+    downloadUrl: '/downloads/5min-ai-prompt-blueprint.pdf',
+    filePath: '/downloads/5min-ai-prompt-blueprint.pdf',
     features: ['PDF Master Blueprint Download', 'Precision Prompt Formula', 'Instant Delivery']
   },
 
@@ -547,8 +547,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/canva-church-flyers.pdf',
+    filePath: '/downloads/canva-church-flyers.pdf',
     features: ['100 Canva Editable Flyers', 'Sunday Service & Conference Designs', 'Instant Download Link']
   },
 
@@ -570,8 +570,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/canva-luxury-logos.pdf',
+    filePath: '/downloads/canva-luxury-logos.pdf',
     features: ['500 High-Res PNG + Canva Files', 'Commercial Rights Included', 'Multi-Industry Templates']
   },
 
@@ -592,8 +592,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/digital-nomad-kit.pdf',
+    filePath: '/downloads/digital-nomad-kit.pdf',
     features: ['Full Remote Work Suite', 'Global eSIM Roaming Guide', 'Tax & Compliance Blueprints']
   },
 
@@ -615,8 +615,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/canada-lmia.pdf',
+    filePath: '/downloads/canada-lmia.pdf',
     features: ['500 Approved LMIA Employers', 'Work Permit Application Templates', 'Direct Hiring Portal Links']
   },
 
@@ -635,8 +635,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/uk-care-pathway.pdf',
+    filePath: '/downloads/uk-care-pathway.pdf',
     features: ['2026 Verified COS Sponsor Directory', 'UK Relocation Step-by-Step Guide', 'Interview Preparation Kit']
   },
 
@@ -655,8 +655,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/japa-relocation-package.pdf',
+    filePath: '/downloads/japa-relocation-package.pdf',
     features: ['5 Country Relocation Checklists', 'SOP & Cover Letter Samples', 'Proof of Funds Calculator']
   },
 
@@ -675,8 +675,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/uk-cv-pack-pro.pdf',
+    filePath: '/downloads/uk-cv-pack-pro.pdf',
     features: ['UK Standard ATS Format', 'Editable Word & Google Docs', 'Cover Letter Templates']
   },
 
@@ -695,8 +695,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/usa-canada-sop-samples.pdf',
+    filePath: '/downloads/usa-canada-sop-samples.pdf',
     features: ['10 Approved SOP Templates', 'Canada & USA Format', 'Copy-Paste Structure']
   },
 
@@ -715,8 +715,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/pi-network.pdf',
+    filePath: '/downloads/pi-network.pdf',
     features: ['Pi Ecosystem Guide', 'Pi Wallet Security Masterclass', 'Pi Merchant Integration']
   },
 
@@ -738,8 +738,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/sirwise-academy-full.pdf',
+    filePath: '/downloads/sirwise-academy-full.pdf',
     features: ['8 Comprehensive Learning Modules', 'Live Mentorship & Discord Group', 'Blockchain Verified Certificate']
   },
 
@@ -761,8 +761,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/academy-mod-1.pdf',
+    filePath: '/downloads/academy-mod-1.pdf',
     features: ['Prompt Engineering Frameworks', 'Custom GPT Creation Guide', 'HD Video & PDF Workbook']
   },
 
@@ -784,8 +784,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/academy-mod-2.pdf',
+    filePath: '/downloads/academy-mod-2.pdf',
     features: ['AI Content Engines', 'Social Media Automation Workflows', 'Video Avatar Tutorials']
   },
 
@@ -805,8 +805,8 @@ export const ALL_PRODUCTS = [
     status: 'ACTIVE',
     visible: true,
     isDeleted: false,
-    downloadUrl: 'https://www.gasv.store/support',
-    filePath: 'https://www.gasv.store/support',
+    downloadUrl: '/downloads/academy-mod-4.pdf',
+    filePath: '/downloads/academy-mod-4.pdf',
     features: ['Wallet Setup Cheatsheets', 'Cold Storage Security Manual', 'Scam Prevention Guide']
   }
 ];

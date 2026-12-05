@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GOYE_SERVICES, GoyeService } from '../data/goyeServices';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
-import { startPiPayment } from '../lib/piPayment';
+import { startPiPayment, downloadVerifiedProduct } from '../lib/piPayment';
 import ProductGradientImage from './ProductGradientImage';
 
 interface GoyeServiceDetailPageProps {
@@ -37,9 +37,7 @@ export const GoyeServiceDetailPage: React.FC<GoyeServiceDetailPageProps> = ({
 
   const handleAction = async () => {
     if (hasPaidAccess) {
-      if (typeof (window as any).showToast === 'function') {
-        (window as any).showToast(`✅ Access already granted for ${service.title}`, 'success');
-      }
+      await downloadVerifiedProduct(service.id, service.title);
       return;
     }
 

@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Key, RefreshCw } from 'lucide-react';
-import { PI_APP_ID } from '../lib/piAuth';
+import { PI_APP_ID, getPiApiUrl } from '../lib/piAuth';
+import { startPiPayment } from '../lib/piPayment';
 
 export default function AdminSettings() {
   const [piServerKeyConfigured, setPiServerKeyConfigured] = useState<boolean | null>(null);
 
   const checkHealth = () => {
     setPiServerKeyConfigured(null);
-    fetch('/api/pi?action=health')
+    fetch(getPiApiUrl('/api/pi?action=health'))
       .then((r) => r.json())
       .then((d) => {
         setPiServerKeyConfigured(Boolean(d?.hasKey));
@@ -54,7 +55,7 @@ export default function AdminSettings() {
             <span>Pi App &amp; Backend Status</span>
           </div>
 
-          <div className="bg-black/60 border border-[#FFD700]/30 rounded-xl p-4 space-y-2 text-xs">
+          <div className="bg-black/60 border border-[#FFD700]/30 rounded-xl p-4 space-y-3 text-xs">
             <p className="text-gray-300">
               <strong className="text-white">PI_APP_ID:</strong>{' '}
               <span className="font-mono text-[#FFD700]">{PI_APP_ID}</span>
@@ -74,8 +75,38 @@ export default function AdminSettings() {
               </span>
             </p>
             <p className="text-gray-400 text-[11px]">
-              Server API keys are read strictly from server environment variables and are never printed, logged, or stored in browser storage. Use the single test payment button in the page footer to run a 1.0 Pi Testnet transaction.
+              Server API keys are read strictly from server environment variables and are never printed, logged, or stored in browser storage.
             </p>
+            <div className="pt-2 border-t border-[#222]">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.dataset.origLabel =
+                    e.currentTarget.dataset.origLabel || e.currentTarget.textContent || '';
+                  e.currentTarget.style.background = '#00ff00';
+                  e.currentTarget.textContent = 'TAPPED - OPENING...';
+                  startPiPayment({
+                    id: 'pi-testnet-test',
+                    title: 'GASV Pi Testnet Verification',
+                    piPrice: 0.01,
+                  });
+                }}
+                style={{
+                  pointerEvents: 'auto',
+                  position: 'relative',
+                  zIndex: 9999,
+                  cursor: 'pointer',
+                  touchAction: 'manipulation',
+                  userSelect: 'none',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider transition"
+              >
+                🔒 Run 0.01 Pi Testnet Verification
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -7,7 +7,7 @@ declare global {
 }
 
 export const PI_APP_ID = 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr';
-const API_BASE = 'https://gasv.store';
+export const API_BASE = 'https://gasv.store';
 
 let sessionToken: string | null = null;
 let currentUser: { uid: string; username: string } | null = null;
@@ -108,6 +108,7 @@ export async function ensurePiInit(): Promise<boolean> {
     piInitPromise = (async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
+        console.log('PI INIT ON', window.location.hostname);
         console.log('[PI] 1. Initializing Pi SDK (Testnet sandbox: true)');
         await Promise.race([
           Promise.resolve(window.Pi.init({ version: '2.0', sandbox: true })),
@@ -147,21 +148,13 @@ export type PiApiPath =
   | '/api/pi?action=approve'
   | '/api/pi?action=complete'
   | '/api/pi?action=cancel'
-  | '/api/pi?action=incomplete';
+  | '/api/pi?action=incomplete'
+  | '/api/pi?action=download';
 
 export function getPiApiUrl(path: PiApiPath): string {
   if (typeof window !== 'undefined') {
-    const { hostname, origin } = window.location;
-    if (
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname === 'gasv.store' ||
-      hostname === 'www.gasv.store' ||
-      hostname.endsWith('.pinet.com') ||
-      hostname.endsWith('.vercel.app') ||
-      hostname.endsWith('.run.app') ||
-      origin === API_BASE
-    ) {
+    const { hostname } = window.location;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
       return path;
     }
   }
