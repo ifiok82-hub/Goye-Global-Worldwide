@@ -1,615 +1,898 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Zap, Globe, Award, Smartphone, Menu, X, ArrowRight, ShieldCheck, Mail, Download, 
-  Lock, Copy, CheckCircle, RefreshCw, ChevronRight, ExternalLink, HelpCircle, 
-  Trash2, Plus, FileText, Video, Eye, EyeOff, Bot, MessageSquare, Info, Star, Sparkles
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-import { GoyeHeader } from './components/GoyeHeader';
-import { GoyeHero } from './components/GoyeHero';
-import { GoyeFooter } from './components/GoyeFooter';
-import { SpecializationsSection } from './components/SpecializationsSection';
-import { ServicesPage } from './components/ServicesPage';
-import { ServiceBookingModal } from './components/ServiceBookingModal';
-import { VerifyCertificatePage } from './components/VerifyCertificatePage';
-import { ContactPage } from './components/ContactPage';
-import AcademyDashboard from './components/AcademyDashboard';
-import UnifiedCheckoutModal from './components/UnifiedCheckoutModal';
-import AdminDashboard from './components/AdminDashboard';
-import { TermsPage, PrivacyPage, RefundPage } from './components/LegalPages';
-import { ProductCard } from './components/ProductCard';
-import { ALL_PRODUCTS } from './data';
-import { SPECIALIZATIONS, Specialization } from './data/specializations';
-import { safeParse } from './utils/safeParse';
-import { getPaymentEnvironment } from './utils/paymentAdapter';
-import { loginWithPi, isPiEnvironment } from './lib/piAuth';
-import { downloadVerifiedProduct, startPiPayment } from './lib/piPayment';
-import PiLoginButton from './components/PiLoginButton';
+const API = 'https://gasv.store/api/pi';
 
-function isAuthorizedPiAdmin(): boolean {
-  if (typeof window === 'undefined') return false;
-  const candidate = (
-    localStorage.getItem('pi_username_trusted') ||
-    localStorage.getItem('pi_username') ||
-    ''
-  )
-    .replace(/^@/, '')
-    .trim()
-    .toLowerCase();
-  return candidate === 'ifiok1967';
+interface Product {
+  id: string;
+  title: string;
+  piPrice: number;
+  image: string;
+  desc: string;
 }
+
+interface Receipt {
+  paymentId: string;
+  txid: string;
+  verifiedAt: string;
+}
+
+const STARTER_PASS_PRODUCT: Product = {
+  id: 'ai-starter-tripwire',
+  title: 'AI Starter & Global Travel Pass',
+  piPrice: 1,
+  image: '/images/specializations/ai_training_solutions_1791357439223.jpg',
+  desc: 'Essential AI tools and global digital travel readiness guide.',
+};
+
+const PRODUCTS: Product[] = [
+  {
+    id: 'ai-training',
+    title: 'AI TRAINING & SOLUTIONS',
+    piPrice: 2,
+    image: '/images/specializations/ai_training_solutions_1791357439223.jpg',
+    desc: 'Learn AI tools, prompts, and automation. Real guide.',
+  },
+  {
+    id: 'defi-yield',
+    title: 'DEFI YIELD FARMING',
+    piPrice: 2,
+    image: '/images/specializations/defi_yield_farming_1791357364300.jpg',
+    desc: 'Learn DeFi basics, risks, and yield strategies. Real guide.',
+  },
+  {
+    id: 'smart-contract-development',
+    title: 'SMART CONTRACT DEVELOPMENT',
+    piPrice: 2,
+    image: '/images/specializations/smart_contract_solidity_1791357396617.jpg',
+    desc: 'Learn smart contracts, Solidity basics, and safe deployment. Real guide.',
+  },
+  {
+    id: 'digital-recharge-voucher',
+    title: 'DIGITAL RECHARGE & VOUCHER SYSTEMS',
+    piPrice: 0.5,
+    image: '/images/specializations/digital_recharge_voucher_1791357335034.jpg',
+    desc: 'Learn digital recharge and voucher systems. Real guide.',
+  },
+  {
+    id: 'digital-documentation-archiving',
+    title: 'DIGITAL DOCUMENTATION & ARCHIVING',
+    piPrice: 0.5,
+    image: '/images/specializations/documentation_archiving_scanner_1791357344446.jpg',
+    desc: 'Learn documentation and archiving to a global standard. Real guide.',
+  },
+  {
+    id: 'sirwise-academy-8-modules',
+    title: 'Sirwise AI Web3 Academy - 8 Global Modules - Lifetime Access',
+    piPrice: 2,
+    image: '/images/specializations/sirwise_certification_credential_1791357353279.jpg',
+    desc: 'All 8 global modules with lifetime access. Real guide.',
+  },
+  {
+    id: 'defi-yield-academy-module',
+    title: 'DEFI YIELD FARMING (Academy Module)',
+    piPrice: 1,
+    image: '/images/specializations/defi_yield_farming_1791357364300.jpg',
+    desc: 'Academy module: DeFi basics, risks, and yield strategies. Real guide.',
+  },
+  {
+    id: 'risk-management-cold-storage',
+    title: 'RISK MANAGEMENT & COLD STORAGE',
+    piPrice: 1,
+    image: '/images/specializations/cold_storage_vault_1791357375533.jpg',
+    desc: 'Learn risk management and cold storage custody. Real guide.',
+  },
+  {
+    id: 'web3-blockchain-training',
+    title: 'WEB3 & BLOCKCHAIN TECHNOLOGY TRAINING',
+    piPrice: 1,
+    image: '/images/specializations/web3_blockchain_training_1791357430235.jpg',
+    desc: 'Learn Web3, Pi, wallets, and blockchain building. Real guide.',
+  },
+  {
+    id: 'ai-training-academy-module',
+    title: 'ARTIFICIAL INTELLIGENCE (AI) TRAINING & SOLUTIONS',
+    piPrice: 1,
+    image: '/images/specializations/ai_training_solutions_1791357439223.jpg',
+    desc: 'Academy module: AI tools, prompts, and automation. Real guide.',
+  },
+  {
+    id: 'smart-contract-academy-module',
+    title: 'SMART CONTRACT DEVELOPMENT (Academy Module)',
+    piPrice: 1,
+    image: '/images/specializations/smart_contract_solidity_1791357396617.jpg',
+    desc: 'Academy module: smart contracts and Solidity basics. Real guide.',
+  },
+  {
+    id: 'crypto-digital-marketing',
+    title: 'CRYPTO & DIGITAL MARKETING',
+    piPrice: 1,
+    image: '/images/specializations/crypto_digital_marketing_1791357405791.jpg',
+    desc: 'Learn crypto and digital marketing. Real guide.',
+  },
+  {
+    id: 'ai-prompt-engineering-module-1',
+    title: 'AI & PROMPT ENGINEERING MASTERY (MODULE 1)',
+    piPrice: 1,
+    image: '/images/specializations/sirwise_certification_credential_1791357353279.jpg',
+    desc: 'Module 1: AI and prompt engineering mastery. Real guide.',
+  },
+  {
+    id: 'generative-ai-business-module-2',
+    title: 'GENERATIVE AI FOR BUSINESS & CONTENT CREATION (MODULE 2)',
+    piPrice: 1,
+    image: '/images/specializations/sirwise_certification_credential_1791357353279.jpg',
+    desc: 'Module 2: Generative AI for business and content creation. Real guide.',
+  },
+  {
+    id: 'usa-canada-study-sop-samples',
+    title: 'USA & CANADA STUDY SOP SAMPLES (10 WINNING SOPS)',
+    piPrice: 1.5,
+    image: '/images/specializations/sirwise_certification_credential_1791357353279.jpg',
+    desc: '10 winning SOP samples for USA and Canada study. Real guide.',
+  },
+  {
+    id: 'pi-network-crash-course',
+    title: 'PI NETWORK CRASH COURSE',
+    piPrice: 1.5,
+    image: '/images/old/pi-network.jpg',
+    desc: 'Learn Pi Network, Web3, and Pi blockchain analytics. Real guide.',
+  },
+];
+
+const ADMIN_TEST_PRODUCT: Product = {
+  id: 'pi-testnet-test',
+  title: 'GASV PI TESTNET DIAGNOSTIC PASS',
+  piPrice: 0.01,
+  image: '',
+  desc: 'Admin-only 0.01 Pi Testnet end-to-end verification pass.',
+};
+
+const ACADEMY_BADGES = [
+  '190+ Countries',
+  'Trusted Worldwide',
+  'Blockchain Verified',
+  'RC BN3583878',
+  'Job Ready Skills',
+  'Pi Network Native',
+];
+
+async function postJsonWithTimeout(
+  url: string,
+  payload: unknown,
+  timeoutMs = 15000
+): Promise<{ ok: boolean; status: number; data: any }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data?.ok !== false, status: res.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default function App() {
-  const env = getPaymentEnvironment();
-  // Clear any stale payment IDs on page load and log JS errors without red box
+  const [verified, setVerified] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [downloadingId, setDownloadingId] = useState('');
+  const [msg, setMsg] = useState('');
+  const [receipts, setReceipts] = useState<Record<string, Receipt>>({});
+  const footerTapCountRef = useRef(0);
+  const footerTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    const onFatalError = (e: ErrorEvent) => {
-      console.log('APP FATAL', e.message);
-    };
-    window.addEventListener('error', onFatalError);
     try {
-      localStorage.removeItem('pi_payment_id');
-      localStorage.removeItem('paymentId');
-      localStorage.removeItem('last_payment_id');
-      localStorage.removeItem('pi_payment_in_progress');
-      sessionStorage.removeItem('pi_payment_id');
-      sessionStorage.removeItem('paymentId');
-      sessionStorage.removeItem('pi_payment_in_progress');
-    } catch {}
-    return () => {
-      window.removeEventListener('error', onFatalError);
-    };
-  }, []);
-  const isPiBrowserMode = env === 'PI_BROWSER';
-
-  const [tab, setTab] = useState(() => {
-    const path = window.location.pathname.replace('/', '').trim().toLowerCase();
-    const hash = window.location.hash.replace('#', '').trim().toLowerCase();
-    const route = path || hash;
-    if (route === 'admin' || route === 'admin-dashboard') return 'admin';
-    if (route === 'specializations') return 'specializations';
-    if (route === 'courses' || route === 'academy') return 'courses';
-    if (route === 'services' || route === 'store' || route === 'shop') return 'services';
-    if (route === 'verify' || route === 'verify-certificate') return 'verify';
-    if (route === 'contact' || route === 'support') return 'contact';
-    if (route === 'downloads' || route === 'my-downloads') return 'downloads';
-    if (route === 'terms' || route === 'terms-of-service') return 'terms';
-    if (route === 'privacy' || route === 'privacy-policy') return 'privacy';
-    if (route === 'refund' || route === 'refund-policy') return 'refund';
-    return 'home'; // Default is Home
-  });
-
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [userProfile, setUserProfile] = useState<any>(null);
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
-  const [selectedServiceBooking, setSelectedServiceBooking] = useState<Specialization | null>(null);
-  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [logoTaps, setLogoTaps] = useState(0);
-  const [showAdmin, setShowAdmin] = useState(() => {
-    const path = window.location.pathname.replace('/', '').trim().toLowerCase();
-    const hash = window.location.hash.replace('#', '').trim().toLowerCase();
-    const route = path || hash;
-    return route === 'admin' || route === 'admin-dashboard';
-  });
-  const [, setPiAuthTick] = useState(0);
-  const logoTapTimerRef = useRef<any>(null);
-
-  const handleFooterLogoTap = () => {
-    setLogoTaps(prev => {
-      const next = prev + 1;
-      if (next >= 7) {
-        setShowAdmin(true);
-        if (logoTapTimerRef.current) clearTimeout(logoTapTimerRef.current);
-        return 0;
+      const saved = JSON.parse(localStorage.getItem('gasv_receipts') || '{}');
+      if (saved && typeof saved === 'object') {
+        setReceipts(saved);
       }
-      if (logoTapTimerRef.current) clearTimeout(logoTapTimerRef.current);
-      logoTapTimerRef.current = setTimeout(() => {
-        setLogoTaps(0);
-      }, 3000);
+      if (localStorage.getItem('gasv_verified') === 'true') {
+        setVerified(true);
+      }
+    } catch {
+      // ignore invalid storage
+    }
+
+    const Pi = (window as any).Pi;
+    if (Pi) {
+      try {
+        console.log('PI INIT ON', window.location.hostname);
+        Pi.init({ version: '2.0', sandbox: true });
+      } catch (err) {
+        console.warn('PI INIT WARNING', err);
+      }
+    }
+  }, []);
+
+  function saveReceipt(productId: string, paymentId: string, txid: string) {
+    setReceipts((prev) => {
+      const next: Record<string, Receipt> = {
+        ...prev,
+        [productId]: {
+          paymentId,
+          txid,
+          verifiedAt: new Date().toISOString(),
+        },
+      };
+      try {
+        localStorage.setItem('gasv_receipts', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
       return next;
     });
-  };
+  }
 
-  // All Real Digital Products, Courses, eSIM and Blueprints from Catalog
-  const displayProducts = ALL_PRODUCTS && ALL_PRODUCTS.length > 0 
-    ? ALL_PRODUCTS.filter(p => p.visible !== false && p.category !== 'developer')
-    : [];
-
-  const core5Products = displayProducts.slice(0, 5);
-
-
-  const showToast = (msg: string, _type?: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
-  };
-
-  useEffect(() => {
-    (window as any).showToast = showToast;
-
-    // Local Storage Session Auth Restore (PWA requirement)
-    const storedEmail = localStorage.getItem('user_email');
-    if (storedEmail && !storedEmail.toLowerCase().includes('pioneer@gasv.store')) {
-      setCurrentUser({ uid: 'usr_' + storedEmail.split('@')[0], email: storedEmail });
-      setUserProfile({ uid: 'usr_' + storedEmail.split('@')[0], email: storedEmail, displayName: storedEmail.split('@')[0] });
-    } else if (storedEmail?.toLowerCase().includes('pioneer@gasv.store')) {
-      localStorage.removeItem('user_email');
-      localStorage.removeItem('customer_email');
+  function handleLogout() {
+    setVerified(false);
+    setAdminUnlocked(false);
+    try {
+      localStorage.removeItem('gasv_verified');
+    } catch {
+      // ignore storage errors
     }
+    setMsg('Signed out of Pi session.');
+  }
 
-    const syncAuth = () => setPiAuthTick((t) => t + 1);
-    window.addEventListener('piAuthChanged', syncAuth);
-    return () => {
-      window.removeEventListener('piAuthChanged', syncAuth);
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleRouteChange = () => {
-      const path = window.location.pathname.replace('/', '').trim().toLowerCase();
-      const hash = window.location.hash.replace('#', '').trim().toLowerCase();
-      const route = path || hash;
-      if (route === 'admin' || route === 'admin-dashboard') {
-        setShowAdmin(true);
-        setTab('home');
-      } else if (route === 'specializations') {
-        setTab('specializations');
-      } else if (route === 'courses' || route === 'academy') {
-        setTab('courses');
-      } else if (route === 'services' || route === 'store' || route === 'shop') {
-        setTab('services');
-      } else if (route === 'verify' || route === 'verify-certificate') {
-        setTab('verify');
-      } else if (route === 'contact' || route === 'support') {
-        setTab('contact');
-      } else if (route === 'downloads' || route === 'my-downloads') {
-        setTab('downloads');
-      } else if (route === 'terms' || route === 'terms-of-service') {
-        setTab('terms');
-      } else if (route === 'privacy' || route === 'privacy-policy') {
-        setTab('privacy');
-      } else if (route === 'refund' || route === 'refund-policy') {
-        setTab('refund');
+  async function handleIncompletePayment(pay: any) {
+    const paymentId = pay?.identifier || pay?.paymentId;
+    if (!paymentId) return;
+    try {
+      if (pay?.transaction?.txid) {
+        await postJsonWithTimeout(`${API}?action=complete`, {
+          paymentId,
+          txid: pay.transaction.txid,
+          productId: pay?.metadata?.productId,
+        });
       } else {
-        setTab('home');
+        await postJsonWithTimeout(`${API}?action=cancel`, { paymentId });
       }
-    };
+    } catch (err) {
+      console.warn('Incomplete payment cleanup error:', err);
+    }
+  }
 
-    window.addEventListener('hashchange', handleRouteChange);
-    window.addEventListener('popstate', handleRouteChange);
-    return () => {
-      window.removeEventListener('hashchange', handleRouteChange);
-      window.removeEventListener('popstate', handleRouteChange);
-    };
-  }, []);
+  async function signInPi() {
+    setMsg('');
+    setBusy('__auth__');
+    let settled = false;
+    const safetyTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setBusy('');
+        setMsg('Timed out after 20s. Tap to try again.');
+      }
+    }, 20000);
 
-  const handleManualVerificationCheck = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const input = (document.getElementById('manualVerifyInput') as HTMLInputElement)?.value.trim();
-    const selectedId = (document.getElementById('manualVerifyProduct') as HTMLSelectElement)?.value || 'academy_bundle';
-    if (!input) {
-      showToast('Please enter a Pi payment ID to verify and download.', 'error');
+    try {
+      const Pi = (window as any).Pi;
+      if (!Pi) {
+        setMsg('Open https://gasv.store inside Pi Browser, not Chrome.');
+        return;
+      }
+      console.log('PI INIT ON', window.location.hostname);
+      Pi.init({ version: '2.0', sandbox: true });
+      const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+      if (!auth?.accessToken) {
+        setMsg('Login cancelled. Tap to try again.');
+        return;
+      }
+      setVerified(true);
+      try {
+        localStorage.setItem('gasv_verified', 'true');
+      } catch {
+        // ignore storage errors
+      }
+      setMsg('✅ Pi Verified Testnet session ready.');
+    } catch (err: any) {
+      setMsg(`Error: ${err?.message || String(err)} - Tap to try again.`);
+    } finally {
+      settled = true;
+      clearTimeout(safetyTimer);
+      setBusy('');
+    }
+  }
+
+  async function buy(p: Product) {
+    setMsg('');
+    setBusy(p.id);
+    let settled = false;
+
+    const safetyTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setBusy('');
+        setMsg('Timed out after 20s. Tap to try again.');
+      }
+    }, 20000);
+
+    try {
+      const Pi = (window as any).Pi;
+      if (!Pi) {
+        setMsg('Open https://gasv.store inside Pi Browser, not a standard browser.');
+        return;
+      }
+
+      console.log('PI INIT ON', window.location.hostname);
+      Pi.init({ version: '2.0', sandbox: true });
+
+      const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+      if (!auth?.accessToken) {
+        setMsg('Login cancelled. Tap to try again.');
+        return;
+      }
+      setVerified(true);
+      try {
+        localStorage.setItem('gasv_verified', 'true');
+      } catch {
+        // ignore storage errors
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        let done = false;
+        const finishResolve = () => {
+          if (!done) {
+            done = true;
+            resolve();
+          }
+        };
+        const finishReject = (err: unknown) => {
+          if (!done) {
+            done = true;
+            reject(err);
+          }
+        };
+
+        try {
+          Pi.createPayment(
+            {
+              amount: Number(p.piPrice),
+              memo: p.title,
+              metadata: { productId: p.id },
+            },
+            {
+              onReadyForServerApproval: async (paymentId: string) => {
+                const res = await postJsonWithTimeout(`${API}?action=approve`, {
+                  paymentId,
+                  productId: p.id,
+                });
+                if (!res.ok) {
+                  throw new Error(res.data?.error || `Approve failed (${res.status})`);
+                }
+              },
+              onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+                try {
+                  const res = await postJsonWithTimeout(`${API}?action=complete`, {
+                    paymentId,
+                    txid,
+                    productId: p.id,
+                  });
+                  if (!res.ok || !res.data?.verified) {
+                    throw new Error(res.data?.error || `Complete failed (${res.status})`);
+                  }
+                  saveReceipt(p.id, paymentId, txid);
+                  setMsg(`✅ Unlocked: ${p.title}`);
+                  finishResolve();
+                } catch (err) {
+                  finishReject(err);
+                  throw err;
+                }
+              },
+              onCancel: async (paymentId: string) => {
+                await postJsonWithTimeout(`${API}?action=cancel`, { paymentId }).catch(() => {});
+                setMsg('Payment cancelled. Tap to try again.');
+                finishResolve();
+              },
+              onError: (err: any) => {
+                const reason = err?.message || (typeof err === 'string' ? err : 'Pi payment error');
+                setMsg(`Payment error: ${reason} - Tap to try again.`);
+                finishReject(err);
+              },
+            }
+          );
+        } catch (syncErr) {
+          finishReject(syncErr);
+        }
+      });
+    } catch (err: any) {
+      const reason = err?.message || String(err || 'Unexpected error');
+      setMsg(`Error: ${reason} - Tap to try again.`);
+    } finally {
+      settled = true;
+      clearTimeout(safetyTimer);
+      setBusy('');
+    }
+  }
+
+  async function downloadGuide(productId: string) {
+    const receipt = receipts[productId];
+    if (!receipt?.paymentId) {
+      setMsg('Verified Pi receipt required before downloading.');
       return;
     }
-    const prod = displayProducts.find((p) => p.id === selectedId);
-    await downloadVerifiedProduct(selectedId, prod?.name || selectedId, input);
-  };
 
-  const navigateTo = (newTab: string) => {
-    setTab(newTab);
-    window.location.hash = newTab;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    setDownloadingId(productId);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const res = await fetch(`${API}?action=download`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId: receipt.paymentId, productId }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || `Download rejected (${res.status})`);
+      }
+
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `${productId}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+    } catch (err: any) {
+      setMsg(`Download error: ${err?.message || 'Verification failed'} - Tap to try again.`);
+    } finally {
+      clearTimeout(timer);
+      setDownloadingId('');
+    }
+  }
+
+  async function handleFooterLogoTap() {
+    footerTapCountRef.current += 1;
+    if (footerTapTimerRef.current) {
+      clearTimeout(footerTapTimerRef.current);
+    }
+    footerTapTimerRef.current = setTimeout(() => {
+      footerTapCountRef.current = 0;
+    }, 3500);
+
+    if (footerTapCountRef.current < 7) return;
+    footerTapCountRef.current = 0;
+
+    const Pi = (window as any).Pi;
+    if (!Pi) {
+      setMsg('Open in Pi Browser to verify admin session.');
+      return;
+    }
+
+    try {
+      Pi.init({ version: '2.0', sandbox: true });
+      const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+      const normalized = String(auth?.user?.username || '').replace(/^@/, '').trim().toLowerCase();
+      if (normalized === 'ifiok1967') {
+        setVerified(true);
+        setAdminUnlocked(true);
+        setMsg('Admin Testnet verification unlocked.');
+      } else {
+        setAdminUnlocked(false);
+        setMsg('Authorized Pi admin account required.');
+      }
+    } catch {
+      setMsg('Admin verification cancelled.');
+    }
+  }
+
+  const academyBundle = PRODUCTS[5];
+  const academyBundleUnlocked = Boolean(receipts[academyBundle.id]?.paymentId);
+  const starterUnlocked = Boolean(receipts[STARTER_PASS_PRODUCT.id]?.paymentId);
 
   return (
-    <div className="min-h-screen bg-[#000000] text-white font-sans antialiased selection:bg-[#FFD700] selection:text-black">
-      <PiLoginButton />
-      
-      {/* Header */}
-      <GoyeHeader
-        currentTab={tab}
-        setTab={navigateTo}
-      />
+    <div style={{ maxWidth: 960, margin: '0 auto', position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
+      {/* Top yellow bar */}
+      <div
+        style={{
+          background: '#FFD700',
+          color: '#000',
+          borderRadius: 10,
+          padding: '8px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontWeight: 800,
+          fontSize: 13,
+          marginBottom: 12,
+        }}
+      >
+        <span>{verified ? '✅ Pi Verified Testnet' : 'Testnet • Tap to verify Pi session'}</span>
+        {verified ? (
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{
+              background: '#000',
+              color: '#FFD700',
+              border: 'none',
+              borderRadius: 8,
+              padding: '5px 10px',
+              fontWeight: 800,
+              fontSize: 12,
+              cursor: 'pointer',
+              position: 'relative',
+              zIndex: 10,
+              pointerEvents: 'auto',
+            }}
+          >
+            Logout
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={signInPi}
+            disabled={busy === '__auth__'}
+            style={{
+              background: '#000',
+              color: '#FFD700',
+              border: 'none',
+              borderRadius: 8,
+              padding: '5px 10px',
+              fontWeight: 800,
+              fontSize: 12,
+              cursor: 'pointer',
+              position: 'relative',
+              zIndex: 10,
+              pointerEvents: 'auto',
+            }}
+          >
+            {busy === '__auth__' ? 'OPENING PI WALLET...' : 'Sign In with Pi'}
+          </button>
+        )}
+      </div>
 
-      {/* Main Container */}
-      <main className="min-h-[75vh]">
-        
-        {/* Render Tab: HOME */}
-        {tab === 'home' && (
-          <div className="space-y-12 animate-in fade-in duration-300">
-            {/* Hero Section */}
-            <GoyeHero 
-              onPurchaseAcademy={() => {
-                const academyProd = {
-                  id: 'academy_bundle',
-                  name: 'Sirwise AI Web3 Academy (8 Modules)',
-                  piPrice: 2
-                };
-                setSelectedProduct(academyProd);
-                setShowCheckoutModal(true);
-              }}
-              onOpenTripwire={() => {
-                const tripwireProd = {
-                  id: 'ai-starter-tripwire',
-                  name: 'AI Starter & Global Travel Pass (Pi)',
-                  piPrice: 1
-                };
-                setSelectedProduct(tripwireProd);
-                setShowCheckoutModal(true);
-              }}
-              onOpenLeadMagnet={() => {
-                const tripwireProd = {
-                  id: 'ai-starter-tripwire',
-                  name: 'AI Starter & Global Travel Pass (Pi)',
-                  piPrice: 1
-                };
-                setSelectedProduct(tripwireProd);
-                setShowCheckoutModal(true);
-              }}
-            />
-
-            {/* TASK 1: HOMEPAGE - "Our Certified Specializations" */}
-            <div id="specializations-preview" className="border-t border-b border-zinc-900 py-6 bg-gradient-to-b from-transparent via-[#0a0a0a] to-transparent">
-              <SpecializationsSection
-                onSelectService={(service) => setSelectedServiceBooking(service)}
-                onExploreAllServices={() => navigateTo('services')}
-              />
+      {/* Header row */}
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '10px 0 14px 0',
+          borderBottom: '1px solid #222',
+          marginBottom: 14,
+          position: 'relative',
+          zIndex: 1,
+          pointerEvents: 'auto',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <img
+            src="/goye-official-pink-logo.svg"
+            alt="GOYE STORE"
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              background: '#ec4899',
+              flexShrink: 0,
+            }}
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+          <div>
+            <div style={{ fontWeight: 900, fontSize: 18, letterSpacing: '0.03em', color: '#fff' }}>
+              GOYE STORE
             </div>
-
-            {/* CORRECTION 2: KEEP MY ESIM PRODUCTS - Featured Products & Global eSIM Section */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-              <div className="text-center max-w-3xl mx-auto space-y-2">
-                <span className="text-[10px] font-black uppercase text-black bg-[#FFD700] px-3.5 py-1.5 rounded-full border border-[#FFD700] tracking-widest inline-block">
-                  GLOBAL STORE & ROAMING ESIM PROFILES
-                </span>
-                <h2 className="text-2xl sm:text-4xl font-black text-white uppercase tracking-tight">
-                  Featured Digital Products & Roaming eSIM
-                </h2>
-                <p className="text-xs sm:text-sm text-gray-400 max-w-xl mx-auto">
-                  Instant digital fulfillment. Pay securely with Pi.
-                </p>
-              </div>
-
-              {/* 5 Products Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
-                {displayProducts.map((prod) => (
-                  <ProductCard
-                    key={prod.id}
-                    product={prod}
-                    onSelect={(p) => {
-                      setSelectedProduct(p);
-                      setShowCheckoutModal(true);
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
-
-            {/* Academy Classroom Dashboard Section */}
-            <div id="academy-dashboard" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-900 pt-8">
-              <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#FFD700] bg-[#FFD700]/10 px-3 py-1 rounded-full border border-[#FFD700]/30">
-                  SIRWISE AI WEB3 CLASSROOM
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-tight">
-                  Curriculum & Training Modules
-                </h2>
-                <p className="text-xs text-gray-400">
-                  Access accredited modules in applied AI, Smart Contract development, and Web3 finance.
-                </p>
-              </div>
-
-              <AcademyDashboard
-                currentUser={currentUser}
-                userProfile={userProfile}
-                onPurchase={(prod: any) => {
-                  setSelectedProduct(prod);
-                  setShowCheckoutModal(true);
-                }}
-                onToast={showToast}
-              />
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#FFD700', letterSpacing: '0.06em' }}>
+              SIRWISE AI • WEB3 • ACADEMY
             </div>
           </div>
-        )}
+        </div>
 
-        {/* Render Tab: SPECIALIZATIONS */}
-        {tab === 'specializations' && (
-          <div className="py-8 animate-in fade-in duration-300">
-            <SpecializationsSection
-              onSelectService={(service) => setSelectedServiceBooking(service)}
-              onExploreAllServices={() => navigateTo('services')}
-            />
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            onClick={verified ? undefined : signInPi}
+            style={{
+              background: '#111',
+              color: '#FFD700',
+              border: '1px solid #FFD700',
+              borderRadius: 999,
+              padding: '6px 12px',
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: verified ? 'default' : 'pointer',
+              position: 'relative',
+              zIndex: 10,
+              pointerEvents: 'auto',
+            }}
+          >
+            {verified ? '✅ Pi Verified Testnet' : 'Pi Testnet'}
+          </button>
+          <button
+            type="button"
+            aria-label="Toggle navigation menu"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            style={{
+              background: '#111',
+              color: '#fff',
+              border: '1px solid #444',
+              borderRadius: 10,
+              padding: '6px 12px',
+              fontSize: 18,
+              fontWeight: 800,
+              cursor: 'pointer',
+              position: 'relative',
+              zIndex: 10,
+              pointerEvents: 'auto',
+            }}
+          >
+            ☰
+          </button>
+        </div>
+      </header>
 
-        {/* Render Tab: COURSES */}
-        {tab === 'courses' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in duration-300 space-y-6">
-            <div className="text-center max-w-2xl mx-auto space-y-2 py-4">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#FFD700] bg-[#FFD700]/15 px-3 py-1 rounded-full border border-[#FFD700]/40">
-                SIRWISE AI WEB3 ACADEMY
-              </span>
-              <h1 className="text-3xl sm:text-4xl font-black text-white uppercase tracking-tight">
-                Academic Curriculum & Courses
-              </h1>
-              <p className="text-xs sm:text-sm text-gray-400 leading-relaxed">
-                Self-paced and mentorship-driven online courses with verifiable graduation certificates.
-              </p>
-            </div>
-
-            <AcademyDashboard
-              currentUser={currentUser}
-              userProfile={userProfile}
-              onPurchase={(prod: any) => {
-                setSelectedProduct(prod);
-                setShowCheckoutModal(true);
-              }}
-              onToast={showToast}
-            />
-          </div>
-        )}
-
-        {/* Render Tab: SERVICES */}
-        {tab === 'services' && (
-          <div className="space-y-12 py-8 animate-in fade-in duration-300">
-            <ServicesPage
-              onSelectService={(service) => setSelectedServiceBooking(service)}
-              onNavigateTab={navigateTo}
-              onPurchaseProduct={(prod) => {
-                setSelectedProduct(prod);
-                setShowCheckoutModal(true);
-              }}
-            />
-
-            {/* Digital Store Products Preview in Services Tab */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-900 pt-8 space-y-6">
-              <div className="text-center max-w-xl mx-auto space-y-1">
-                <h3 className="text-xl font-black text-white uppercase">
-                  Digital Toolkits & Global eSIM (Pi)
-                </h3>
-                <p className="text-xs text-gray-400">
-                  Instant electronic fulfillment credentials and downloadable packs.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 max-w-6xl mx-auto">
-                {displayProducts.map((prod) => (
-                  <ProductCard
-                    key={prod.id}
-                    product={prod}
-                    onSelect={(p) => {
-                      setSelectedProduct(p);
-                      setShowCheckoutModal(true);
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Render Tab: VERIFY CERTIFICATE */}
-        {tab === 'verify' && (
-          <VerifyCertificatePage />
-        )}
-
-        {/* Render Tab: CONTACT */}
-        {tab === 'contact' && (
-          <ContactPage onToast={showToast} />
-        )}
-
-        {/* Render Tab: MY DOWNLOADS */}
-        {tab === 'downloads' && (
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 animate-in fade-in duration-300 py-8">
-            <div className="text-center space-y-2">
-              <span className="text-[11px] font-black uppercase text-black bg-[#FFD700] px-3 py-1 rounded border border-[#FFD700]">
-                📁 YOUR DOWNLOAD CENTER
-              </span>
-              <h1 className="text-2xl md:text-4xl font-black text-white uppercase tracking-tight">
-                MY DOWNLOADS & CURRICULUM
-              </h1>
-              <p className="text-xs text-gray-400">
-                All purchased digital study guides, certificates, and toolkits will appear below for instant download.
-              </p>
-            </div>
-
-            {/* Verification Helper Card */}
-            <div className="bg-[#0c0c0c] border border-zinc-800 rounded-2xl p-6 space-y-4">
-              <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                <ShieldCheck size={18} className="text-[#FFD700]" />
-                <span>Verify Pi Payment Receipt &amp; Download</span>
-              </h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Enter your completed Pi Testnet payment ID and select your product to verify your receipt and download your PDF deliverable.
-              </p>
-
-              <form onSubmit={handleManualVerificationCheck} className="flex flex-col sm:flex-row gap-3">
-                <select
-                  id="manualVerifyProduct"
-                  defaultValue="academy_bundle"
-                  className="bg-black border border-zinc-800 p-3.5 rounded-xl text-white outline-none focus:border-[#FFD700] text-xs font-semibold"
-                >
-                  {displayProducts.map((prod) => (
-                    <option key={prod.id} value={prod.id}>
-                      {prod.name}
-                    </option>
-                  ))}
-                </select>
-                <input 
-                  type="text" 
-                  id="manualVerifyInput"
-                  placeholder="Enter Pi payment ID..."
-                  className="flex-1 bg-black border border-zinc-800 p-3.5 rounded-xl text-white outline-none focus:border-[#FFD700] text-xs font-semibold"
-                />
-                <button 
-                  type="submit"
-                  className="bg-[#FFD700] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl transition duration-150 cursor-pointer"
-                >
-                  Verify &amp; Download
-                </button>
-              </form>
-            </div>
-
-            {/* Verified Catalog Deliverables */}
-            <div className="space-y-4">
-              <h3 className="text-xs font-black uppercase tracking-widest text-[#FFD700]">Verified Digital Deliverables</h3>
-              <div className="grid gap-3">
-                {displayProducts.slice(0, 6).map((prod) => {
-                  const unlocked =
-                    typeof window !== 'undefined' &&
-                    (localStorage.getItem(`paid_${prod.id}`) === 'true' ||
-                      localStorage.getItem(`unlocked_${prod.id}`) === 'true');
-                  return (
-                    <div key={prod.id} className="bg-[#0c0c0c] border border-zinc-800 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center justify-center text-xl font-bold text-[#FFD700]">
-                          📄
-                        </div>
-                        <div>
-                          <h4 className="text-white font-extrabold text-sm uppercase">{prod.name}</h4>
-                          <p className="text-gray-400 text-xs">{unlocked ? 'Pi Testnet Payment Verified — Ready to download PDF' : 'Locked — Complete Pi Testnet payment to unlock PDF'}</p>
-                        </div>
-                      </div>
-                      {unlocked ? (
-                        <button
-                          type="button"
-                          onClick={() => downloadVerifiedProduct(prod.id, prod.name)}
-                          className="bg-[#FFD700] hover:bg-yellow-400 text-black text-xs font-black px-4 py-2.5 rounded-lg flex items-center gap-2 transition cursor-pointer"
-                        >
-                          <Download size={14} />
-                          <span>Download PDF</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => startPiPayment({ id: prod.id, title: prod.name, piPrice: Number(prod.piPrice) || 2 })}
-                          className="bg-zinc-900 hover:bg-zinc-800 border border-[#FFD700]/40 text-[#FFD700] text-xs font-black px-4 py-2.5 rounded-lg flex items-center gap-2 transition cursor-pointer"
-                        >
-                          <Lock size={14} />
-                          <span>🔒 LOCK - {Number(prod.piPrice) || 2} Pi</span>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Render Tab: Terms & Conditions */}
-        {tab === 'terms' && (
-          <TermsPage onBack={() => navigateTo('home')} setTab={navigateTo} />
-        )}
-
-        {/* Render Tab: Privacy Policy */}
-        {tab === 'privacy' && (
-          <PrivacyPage onBack={() => navigateTo('home')} setTab={navigateTo} />
-        )}
-
-        {/* Render Tab: Refund Policy */}
-        {tab === 'refund' && (
-          <RefundPage onBack={() => navigateTo('home')} setTab={navigateTo} />
-        )}
-
-      </main>
-
-      {/* Footer with 7-tap Admin Trigger */}
-      <GoyeFooter
-        setTab={navigateTo}
-        onLogoTap={handleFooterLogoTap}
-      />
-
-      {/* Service Booking Modal */}
-      {selectedServiceBooking && (
-        <ServiceBookingModal
-          service={selectedServiceBooking}
-          onClose={() => setSelectedServiceBooking(null)}
-          onToast={showToast}
-        />
+      {menuOpen && (
+        <nav
+          style={{
+            background: '#111',
+            border: '1px solid #333',
+            borderRadius: 12,
+            padding: 12,
+            marginBottom: 14,
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 12,
+            position: 'relative',
+            zIndex: 1,
+            pointerEvents: 'auto',
+          }}
+        >
+          <a href="#classroom" onClick={() => setMenuOpen(false)}>
+            Classroom
+          </a>
+          <a href="#modules" onClick={() => setMenuOpen(false)}>
+            All Modules (16)
+          </a>
+          <a href="#contact" onClick={() => setMenuOpen(false)}>
+            Support & Contact
+          </a>
+        </nav>
       )}
 
-      {/* Master Admin Console Overlay - Triggered via Footer Logo 7 taps */}
-      {showAdmin && (
-        <div className="fixed inset-0 bg-black/95 backdrop-blur-md z-[99999] overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-6xl mx-auto">
-            {isAuthorizedPiAdmin() ? (
-              <AdminDashboard 
-                showToast={showToast} 
-                onClose={() => setShowAdmin(false)} 
-              />
-            ) : (
-              <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-6">
-                <div className="bg-[#0c0c0c] border border-[#FFD700]/40 rounded-3xl p-8 max-w-md w-full shadow-2xl space-y-4">
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setShowAdmin(false)}
-                      className="text-gray-400 hover:text-white text-lg cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="w-16 h-16 bg-zinc-900 border border-[#FFD700] text-[#FFD700] rounded-2xl flex items-center justify-center mx-auto text-3xl font-black">
-                    🔒
-                  </div>
-                  <h3 className="text-xl font-black text-white uppercase tracking-tight">
-                    Pi Network Admin Verification
-                  </h3>
-                  <p className="text-xs text-gray-400 leading-relaxed">
-                    {localStorage.getItem('pi_username_trusted')
-                      ? 'Authorized administrator Pi account required to access Store Management Suite.'
-                      : 'Master Admin Console is restricted to the authorized Pi Network administrator account. Authenticate inside Pi Browser to continue.'}
+      {/* Yellow banner button */}
+      <div style={{ marginBottom: 18, position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
+        {starterUnlocked ? (
+          <button
+            type="button"
+            className="lock"
+            disabled={downloadingId === STARTER_PASS_PRODUCT.id}
+            onClick={() => downloadGuide(STARTER_PASS_PRODUCT.id)}
+            style={{ background: '#16a34a', color: '#fff', fontSize: 15 }}
+          >
+            {downloadingId === STARTER_PASS_PRODUCT.id
+              ? 'VERIFYING DOWNLOAD...'
+              : '✅ AI Starter & Global Travel Pass Unlocked — Download PDF'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="lock"
+            disabled={busy === STARTER_PASS_PRODUCT.id}
+            onClick={() => buy(STARTER_PASS_PRODUCT)}
+            style={{ fontSize: 15 }}
+          >
+            {busy === STARTER_PASS_PRODUCT.id
+              ? 'OPENING PI WALLET...'
+              : 'Get the AI Starter & Global Travel Pass for 1 Pi'}
+          </button>
+        )}
+      </div>
+
+      {msg && (
+        <p
+          role="status"
+          style={{
+            background: '#222',
+            border: '1px solid #444',
+            padding: 12,
+            borderRadius: 8,
+            margin: '12px 0',
+          }}
+        >
+          {msg}
+        </p>
+      )}
+
+      {/* Big heading & Classroom section */}
+      <section id="classroom" style={{ marginBottom: 24, position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
+        <h1
+          style={{
+            color: '#FFD700',
+            fontSize: 'clamp(28px, 6vw, 52px)',
+            fontWeight: 900,
+            lineHeight: 1.05,
+            margin: '0 0 12px 0',
+            textTransform: 'uppercase',
+          }}
+        >
+          SIRWISE AI WEB3 ACADEMY
+        </h1>
+        <div
+          style={{
+            fontSize: 12,
+            fontWeight: 800,
+            color: '#FFD700',
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            marginBottom: 4,
+          }}
+        >
+          SIRWISE AI WEB3 CLASSROOM
+        </div>
+        <h2 style={{ margin: '0 0 8px 0', fontSize: 22, fontWeight: 900 }}>
+          CURRICULUM &amp; TRAINING MODULES
+        </h2>
+        <p style={{ margin: '0 0 18px 0', color: '#ccc', lineHeight: 1.5 }}>
+          Access accredited modules in applied AI, Smart Contract development, and Web3 finance.
+        </p>
+
+        {/* Academy card */}
+        <div className="card" style={{ borderColor: '#FFD700' }}>
+          <div style={{ fontWeight: 900, fontSize: 20, color: '#FFD700', marginBottom: 6 }}>
+            SIRWISE AI WEB3 ACADEMY
+          </div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: '#fff', marginBottom: 4 }}>
+            GLOBAL VIRTUAL TRAINING PORTAL • 190+ COUNTRIES
+          </div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#aaa', marginBottom: 12 }}>
+            OFFICIAL REGISTRATION RC BN3583878
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {ACADEMY_BADGES.map((b) => (
+              <span key={b} className="badge">
+                {b}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Academy bundle card */}
+        <div className="card">
+          <h2 style={{ margin: '0 0 6px 0', fontSize: 20 }}>
+            Sirwise AI Web3 Academy - 8 Global Modules
+          </h2>
+          <p style={{ margin: '0 0 12px 0', color: '#FFD700', fontWeight: 700 }}>
+            Lifetime Access • 2 Pi
+          </p>
+          {academyBundleUnlocked ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <p style={{ color: '#00ff00', fontWeight: 800, margin: 0 }}>
+                ✅ UNLOCKED - Access granted
+              </p>
+              <button
+                type="button"
+                className="lock"
+                disabled={downloadingId === academyBundle.id}
+                onClick={() => downloadGuide(academyBundle.id)}
+              >
+                {downloadingId === academyBundle.id ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="lock"
+              disabled={busy === academyBundle.id}
+              onClick={() => buy(academyBundle)}
+            >
+              {busy === academyBundle.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 2 Pi'}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Full 16 Products List */}
+      <section id="modules" style={{ position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
+        {PRODUCTS.map((p) => {
+          const isUnlocked = Boolean(receipts[p.id]?.paymentId);
+          const isBusy = busy === p.id;
+          return (
+            <div key={p.id} className="card">
+              <div style={{ position: 'relative' }}>
+                <img
+                  src={p.image}
+                  alt={p.title}
+                  style={{
+                    width: '100%',
+                    height: '220px',
+                    objectFit: 'cover',
+                    borderRadius: '16px',
+                    display: 'block',
+                  }}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+                <span className="badge" style={{ position: 'absolute', top: 12, left: 12 }}>
+                  {isUnlocked ? '✅ UNLOCKED' : '🔒 LOCKED ACCESS'}
+                </span>
+              </div>
+              <h2 style={{ margin: '14px 0 8px 0' }}>{p.title}</h2>
+              <p style={{ margin: '0 0 8px 0', color: '#ccc' }}>{p.desc}</p>
+              <p style={{ margin: '0 0 12px 0', fontWeight: 700 }}>Price: {p.piPrice} Pi</p>
+              {isUnlocked ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <p style={{ color: '#00ff00', fontWeight: 800, margin: 0 }}>
+                    ✅ UNLOCKED - Access granted
                   </p>
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!isPiEnvironment()) {
-                        showToast('Please open https://gasv.store inside Pi Browser (Testnet)', 'info');
-                        return;
-                      }
-                      const res = await loginWithPi();
-                      setPiAuthTick((t) => t + 1);
-                      const cleanName = (res?.username || '').replace(/^@/, '').trim().toLowerCase();
-                      if (cleanName === 'ifiok1967' || isAuthorizedPiAdmin()) {
-                        showToast('✅ Pi Network Admin Authenticated', 'success');
-                      } else if (res?.username) {
-                        showToast('Authorized administrator Pi account required.', 'error');
-                      }
-                    }}
-                    className="w-full py-3.5 rounded-xl bg-[#7D2AE7] hover:bg-purple-700 text-white font-black text-xs uppercase tracking-widest transition cursor-pointer flex items-center justify-center gap-2 shadow-lg"
+                    className="lock"
+                    disabled={downloadingId === p.id}
+                    onClick={() => downloadGuide(p.id)}
                   >
-                    <span>π</span>
-                    <span>{localStorage.getItem('pi_username_trusted') ? 'Switch Pi Account' : 'Login with Pi Network'}</span>
+                    {downloadingId === p.id ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
+              ) : (
+                <button
+                  type="button"
+                  className="lock"
+                  disabled={isBusy}
+                  onClick={() => buy(p)}
+                >
+                  {isBusy ? 'OPENING PI WALLET...' : `🔒 LOCK - ${p.piPrice} Pi`}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      {adminUnlocked && (
+        <div className="card" style={{ borderColor: '#FFD700' }}>
+          <span className="badge">ADMIN TESTNET DIAGNOSTIC</span>
+          <h2 style={{ margin: '12px 0 8px 0' }}>{ADMIN_TEST_PRODUCT.title}</h2>
+          <p style={{ margin: '0 0 8px 0', color: '#ccc' }}>{ADMIN_TEST_PRODUCT.desc}</p>
+          <p style={{ margin: '0 0 12px 0', fontWeight: 700 }}>
+            Price: {ADMIN_TEST_PRODUCT.piPrice} Pi
+          </p>
+          <button
+            type="button"
+            className="lock"
+            disabled={busy === ADMIN_TEST_PRODUCT.id}
+            onClick={() => buy(ADMIN_TEST_PRODUCT)}
+          >
+            {busy === ADMIN_TEST_PRODUCT.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 0.01 Pi'}
+          </button>
         </div>
       )}
 
-      {/* Checkout Modal Trigger for Store Products */}
-      {showCheckoutModal && selectedProduct && (
-        <UnifiedCheckoutModal
-          product={selectedProduct}
-          onClose={() => {
-            setShowCheckoutModal(false);
-            setSelectedProduct(null);
-          }}
-          paymentConfig={{
-            pi: { enabled: true }
-          }}
-          onToast={showToast}
-        />
-      )}
-
-      {/* Floating Toast Notification */}
-      {toastMsg && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[999999] bg-[#FFD700] text-black px-5 py-3 rounded-2xl font-black text-xs shadow-2xl flex items-center gap-2 border-2 border-black max-w-[92vw] text-center pointer-events-none">
-          <CheckCircle size={18} className="shrink-0" /> <span>{toastMsg}</span>
+      <footer
+        id="contact"
+        style={{ marginTop: 32, fontSize: 13, opacity: 0.9, borderTop: '1px solid #222', paddingTop: 16 }}
+      >
+        <div
+          title="GOYE Store"
+          onClick={handleFooterLogoTap}
+          style={{ fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}
+        >
+          GOYE Store · Sirwise AI WEB3 Academy · GOYE SERVICES HUB
         </div>
-      )}
-
+        <p style={{ margin: '4px 0' }}>Learn. Work. Earn. Care. Together.</p>
+        <p style={{ margin: '4px 0' }}>
+          WhatsApp: <a href="https://wa.me/2348033584736">+2348033584736</a> | Email:{' '}
+          <a href="mailto:ifiok82@gmail.com">ifiok82@gmail.com</a>
+        </p>
+        <p style={{ margin: '4px 0', color: '#aaa' }}>Build GASV-PINET-LINKED - Pi Testnet Only</p>
+      </footer>
     </div>
   );
 }

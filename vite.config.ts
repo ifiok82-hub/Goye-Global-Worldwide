@@ -1,69 +1,84 @@
-import tailwindcss from '@tailwindcss/vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+function gasvPreviewAndSecurityPlugin(): Plugin {
   return {
-    plugins: [
-      react(),
-      tailwindcss(),
-      {
-        name: 'disable-preview-hmr-client',
-        enforce: 'post',
-        transformIndexHtml(html: string) {
-          return html
-            .replace(/<script[^>]+src=["']\/@vite\/client["'][^>]*><\/script>\s*/g, '')
-            .replace(/<script[^>]+type=["']module["'][^>]*>\s*import\s+\{\s*injectIntoGlobalHook[\s\S]*?<\/script>\s*/g, '');
-        },
-      },
-      {
-        name: 'strip-protected-downloads-from-dist',
-        closeBundle() {
-          const protectedDistDir = path.resolve(__dirname, 'dist', 'downloads');
-          if (fs.existsSync(protectedDistDir)) {
-            fs.rmSync(protectedDistDir, { recursive: true, force: true });
-          }
-        },
-      },
-      VitePWA({
-        registerType: 'autoUpdate',
-        workbox: {
-          maximumFileSizeToCacheInBytes: 5000000,
-          navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/pi-app-validation\.txt$/, /^\/validation-key\.txt$/],
-        },
-        devOptions: {
-          enabled: false,
-        },
-        manifest: {
-          id: '/',
-          name: 'Sirwise AI WEB3 Academy - GOYE Store Global',
-          short_name: 'Sirwise AI',
-          description: 'GOYE Store Global and Sirwise AI WEB3 Academy — digital products, AI education, Web3 and Pi checkout.',
-          theme_color: '#FFD700',
-          background_color: '#0B0E14',
-          display: 'standalone',
-          scope: '/',
-          orientation: 'portrait',
-          start_url: '/',
-          icons: [
-            { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          ],
-        },
-      }),
-    ],
-    resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+    name: 'gasv-preview-and-security',
+    closeBundle() {
+      const protectedDistDir = path.resolve(__dirname, 'dist', 'downloads');
+      if (fs.existsSync(protectedDistDir)) {
+        fs.rmSync(protectedDistDir, { recursive: true, force: true });
+      }
     },
-    server: {
-      hmr: false,
-      watch: null,
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const reqPath = (req.url || '/').split('?')[0];
+
+        if (reqPath === '/pi-app-validation.txt') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end('piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr');
+          return;
+        }
+
+        if (reqPath.startsWith('/downloads/')) {
+          res.statusCode = 403;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('Forbidden: Verified Pi receipt required via /api/pi?action=download');
+          return;
+        }
+
+        if (reqPath === '/api/pi') {
+          try {
+            const mod = await server.ssrLoadModule('/api/pi.ts');
+            const expressLikeRes: any = {
+              statusCode: 200,
+              setHeader(k: string, v: string) {
+                res.setHeader(k, v);
+                return this;
+              },
+              status(code: number) {
+                res.statusCode = code;
+                return this;
+              },
+              json(payload: any) {
+                res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                res.end(JSON.stringify(payload));
+                return this;
+              },
+              send(payload: any) {
+                res.end(payload);
+                return this;
+              },
+              end(payload?: any) {
+                res.end(payload);
+                return this;
+              },
+            };
+            await mod.default(req, expressLikeRes);
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'Dev API error' }));
+          }
+          return;
+        }
+
+        next();
+      });
     },
   };
+}
+
+export default defineConfig({
+  plugins: [react(), gasvPreviewAndSecurityPlugin()],
+  server: {
+    port: 3000,
+    host: '0.0.0.0',
+    hmr: false,
+  },
 });

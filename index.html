@@ -3,18 +3,74 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GOYE STORE - SIRWISE AI WEB3 ACADEMY</title>
+    <title>GOYE Store - Learn. Work. Earn. Care. Together.</title>
     <meta
       name="description"
-      content="Official Goye Store - Goye Global & Sirwise AI WEB3 Academy - Digital Products, Academy, eSIM. Pay with Pi."
+      content="GOYE Store, Sirwise AI WEB3 Academy, and GOYE SERVICES HUB — verified digital guides on Pi Testnet (https://gasv.store)."
     />
-    <link rel="icon" type="image/png" href="/icon-192.png" />
-    <link rel="manifest" href="/manifest.json" />
-
-    <!-- Pi Network SDK loaded in head before any code -->
+    <meta property="og:title" content="GOYE Store - Learn. Work. Earn. Care. Together." />
+    <meta
+      property="og:description"
+      content="GOYE Store, Sirwise AI WEB3 Academy, and GOYE SERVICES HUB — verified digital guides on Pi Testnet."
+    />
     <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        background: #000;
+        color: #fff;
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 16px;
+        position: relative;
+        pointer-events: auto;
+      }
+      .card {
+        background: #111;
+        border: 1px solid #333;
+        border-radius: 16px;
+        padding: 16px;
+        margin: 16px 0;
+        position: relative;
+        z-index: 1;
+        pointer-events: auto;
+      }
+      .lock {
+        width: 100%;
+        padding: 16px;
+        background: #FFD700;
+        color: #000;
+        border: none;
+        border-radius: 12px;
+        font-size: 18px;
+        font-weight: 800;
+        cursor: pointer;
+        position: relative;
+        z-index: 10;
+        pointer-events: auto;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .lock:disabled {
+        background: #555;
+        color: #fff;
+        cursor: not-allowed;
+      }
+      .badge {
+        display: inline-block;
+        background: #000;
+        color: #FFD700;
+        border: 1px solid #FFD700;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-weight: 800;
+        font-size: 12px;
+      }
+      a { color: #FFD700; }
+    </style>
   </head>
-  <body class="bg-black text-white min-h-screen">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
