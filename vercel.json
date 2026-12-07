@@ -7,7 +7,7 @@
   "rewrites": [
     { "source": "/api/pi", "destination": "/api/pi" },
     { "source": "/downloads/(.*)", "destination": "/api/pi?action=forbidden" },
-    { "source": "/((?!api/|downloads/|pi-app-validation\\.txt).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|downloads/|pi-app-validation\\.txt|validation-key\\.txt).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

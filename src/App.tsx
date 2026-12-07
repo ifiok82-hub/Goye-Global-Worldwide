@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   downloadVerifiedGuide,
   initPiSdk,
+  resetPiSession,
   signInWithPi,
   startPiPayment,
   verifyAdminWithPi,
@@ -402,11 +403,7 @@ export default function App() {
   function handleLogout() {
     setVerified(false);
     setAdminUnlocked(false);
-    try {
-      localStorage.removeItem('gasv_verified');
-    } catch {
-      // ignore storage errors
-    }
+    resetPiSession();
     setMsg('Signed out of Pi session.');
   }
 

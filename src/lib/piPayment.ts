@@ -12,27 +12,13 @@ export interface PiReceipt {
   verifiedAt: string;
 }
 
-let lastTap = 0;
+let isSessionAuthenticated = false;
 
-async function postJsonWithTimeout(
-  url: string,
-  payload: unknown,
-  timeoutMs = 15000
-): Promise<{ ok: boolean; status: number; data: any }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+export function resetPiSession() {
+  isSessionAuthenticated = false;
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok && data?.ok !== false, status: res.status, data };
-  } finally {
-    clearTimeout(timer);
-  }
+    localStorage.removeItem('gasv_verified');
+  } catch {}
 }
 
 async function handleIncompletePayment(pay: any) {
@@ -40,32 +26,38 @@ async function handleIncompletePayment(pay: any) {
   if (!paymentId) return;
   try {
     if (pay?.transaction?.txid) {
-      await postJsonWithTimeout(
-        `${API}?action=complete`,
-        {
+      await fetch(`${API}?action=complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           paymentId,
           txid: pay.transaction.txid,
           productId: pay?.metadata?.productId,
-        },
-        6000
-      );
+        }),
+      });
     } else {
-      await postJsonWithTimeout(`${API}?action=cancel`, { paymentId }, 6000);
+      await fetch(`${API}?action=cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId }),
+      });
     }
-  } catch (err) {
-    console.warn('Incomplete payment cleanup error:', err);
+  } catch {
+    // non-fatal cleanup
   }
 }
 
 export function initPiSdk() {
+  // Warm Vercel serverless function on page load so approve never hits cold start
+  fetch(`${API}?action=health`).catch(() => {});
+
   const Pi = (window as any).Pi;
   if (!Pi) return false;
   try {
     console.log('PI INIT ON', window.location.hostname);
     Pi.init({ version: '2.0', sandbox: true });
     return true;
-  } catch (err) {
-    console.warn('PI INIT WARNING', err);
+  } catch {
     return false;
   }
 }
@@ -75,51 +67,36 @@ export async function signInWithPi(
   setMsg: (v: string) => void,
   onVerified: () => void
 ) {
-  const now = Date.now();
-  if (now - lastTap < 3000) {
-    setMsg('Please wait 3 seconds... Tap again.');
-    return;
-  }
-  lastTap = now;
   setMsg('');
   setBusy(true);
 
-  const forceTimer = setTimeout(() => {
+  const authTimer = setTimeout(() => {
     setBusy(false);
     setMsg('Pi did not respond in 8s. Tap LOCK again.');
   }, 8000);
-  const clearAll = () => {
-    clearTimeout(forceTimer);
-    setBusy(false);
-  };
 
   try {
     const Pi = (window as any).Pi;
     if (!Pi) {
       setMsg('Open https://gasv.store inside Pi Browser, not Chrome.');
-      clearAll();
       return;
     }
     try {
-      console.log('PI INIT ON', window.location.hostname);
       Pi.init({ version: '2.0', sandbox: true });
     } catch {}
 
     const auth: any = await Promise.race([
       Pi.authenticate(['username', 'payments'], handleIncompletePayment),
       new Promise((_, rej) =>
-        setTimeout(
-          () => rej(new Error('Auth timed out - Pi did not show Allow popup. Tap again.')),
-          8000
-        )
+        setTimeout(() => rej(new Error('Auth timed out - Pi did not show Allow popup. Tap again.')), 5000)
       ),
     ]);
 
     if (!auth?.accessToken) {
       setMsg('Login cancelled. Tap again.');
-      clearAll();
       return;
     }
+    isSessionAuthenticated = true;
     try {
       localStorage.setItem('gasv_verified', 'true');
     } catch {}
@@ -128,7 +105,8 @@ export async function signInWithPi(
   } catch (e: any) {
     setMsg(e?.message || 'Auth timed out. Tap again.');
   } finally {
-    clearAll();
+    clearTimeout(authTimer);
+    setBusy(false);
   }
 }
 
@@ -140,17 +118,15 @@ export async function verifyAdminWithPi(setMsg: (v: string) => void): Promise<bo
   }
   try {
     try {
-      console.log('PI INIT ON', window.location.hostname);
       Pi.init({ version: '2.0', sandbox: true });
     } catch {}
     const auth: any = await Promise.race([
       Pi.authenticate(['username', 'payments'], handleIncompletePayment),
-      new Promise((_, rej) =>
-        setTimeout(() => rej(new Error('Admin verification timed out.')), 8000)
-      ),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('Admin verification timed out.')), 8000)),
     ]);
     const normalized = String(auth?.user?.username || '').replace(/^@/, '').trim().toLowerCase();
     if (normalized === 'ifiok1967') {
+      isSessionAuthenticated = true;
       try {
         localStorage.setItem('gasv_verified', 'true');
       } catch {}
@@ -171,151 +147,152 @@ export async function startPiPayment(
   setMsg: (v: string) => void,
   onUnlocked?: (productId: string, receipt: PiReceipt) => void
 ) {
-  const now = Date.now();
-  if (now - lastTap < 3000) {
-    setMsg('Please wait 3 seconds... Tap again.');
-    return;
-  }
-  lastTap = now;
   setMsg('');
   setBusy(true);
 
-  // FORCE RESET - runs even if Pi SDK hangs so button NEVER stays grey
-  const forceTimer = setTimeout(() => {
+  // Only guards against Pi.authenticate / wallet opening hang — cleared as soon as Wallet opens
+  let preWalletTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
     setBusy(false);
     setMsg('Pi did not respond in 8s. Tap LOCK again.');
   }, 8000);
-  const clearAll = () => {
-    clearTimeout(forceTimer);
-    setBusy(false);
+
+  let walletSafetyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimers = () => {
+    if (preWalletTimer) {
+      clearTimeout(preWalletTimer);
+      preWalletTimer = null;
+    }
+    if (walletSafetyTimer) {
+      clearTimeout(walletSafetyTimer);
+      walletSafetyTimer = null;
+    }
   };
 
   try {
     const Pi = (window as any).Pi;
     if (!Pi) {
       setMsg('Open https://gasv.store inside Pi Browser, not Chrome.');
-      clearAll();
+      clearTimers();
+      setBusy(false);
       return;
     }
 
     try {
-      console.log('PI INIT ON', window.location.hostname);
       Pi.init({ version: '2.0', sandbox: true });
     } catch {}
 
-    // POPUP 1 - AUTH with 8s race - NEVER await forever
-    let auth: any = null;
-    try {
-      auth = await Promise.race([
-        Pi.authenticate(['username', 'payments'], handleIncompletePayment),
-        new Promise((_, rej) =>
-          setTimeout(
-            () => rej(new Error('Auth timed out - Pi did not show Allow popup. Tap again.')),
-            8000
-          )
-        ),
-      ]);
-    } catch (e: any) {
-      setMsg(e?.message || 'Auth timed out. Tap again.');
-      clearAll();
-      return;
-    }
-
-    if (!auth?.accessToken) {
-      setMsg('Login cancelled. Tap again.');
-      clearAll();
-      return;
-    }
-    try {
-      localStorage.setItem('gasv_verified', 'true');
-    } catch {}
-
-    // POPUP 2 - PAYMENT - open Wallet immediately
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const finishResolve = () => {
-        if (!settled) {
-          settled = true;
-          resolve();
-        }
-      };
-      const finishReject = (err: unknown) => {
-        if (!settled) {
-          settled = true;
-          reject(err);
-        }
-      };
-
+    // POPUP 1 - AUTH: Skip immediately if already authenticated in this session
+    if (!isSessionAuthenticated) {
+      let auth: any = null;
       try {
-        Pi.createPayment(
-          {
-            amount: Number(product.piPrice),
-            memo: product.title,
-            metadata: { productId: product.id },
-          },
-          {
-            onReadyForServerApproval: async (paymentId: string) => {
-              const res = await postJsonWithTimeout(`${API}?action=approve`, {
-                paymentId,
-                productId: product.id,
-              });
-              if (!res.ok) {
-                throw new Error(res.data?.error || `Approve failed ${res.status}`);
-              }
-            },
-            onReadyForServerCompletion: async (paymentId: string, txid: string) => {
-              try {
-                const res = await postJsonWithTimeout(`${API}?action=complete`, {
-                  paymentId,
-                  txid,
-                  productId: product.id,
-                });
-                if (!res.ok || !res.data?.verified) {
-                  throw new Error(res.data?.error || `Complete failed ${res.status}`);
-                }
-                const receipt: PiReceipt = {
-                  paymentId,
-                  txid,
-                  verifiedAt: new Date().toISOString(),
-                };
-                try {
-                  const u = JSON.parse(localStorage.getItem('gasv_unlocked') || '{}');
-                  u[product.id] = true;
-                  localStorage.setItem('gasv_unlocked', JSON.stringify(u));
-                  const rMap = JSON.parse(localStorage.getItem('gasv_receipts') || '{}');
-                  rMap[product.id] = receipt;
-                  localStorage.setItem('gasv_receipts', JSON.stringify(rMap));
-                } catch {}
-                if (onUnlocked) {
-                  onUnlocked(product.id, receipt);
-                }
-                setMsg(`✅ Unlocked: ${product.title}`);
-                finishResolve();
-              } catch (err) {
-                finishReject(err);
-                throw err;
-              }
-            },
-            onCancel: async (paymentId: string) => {
-              await postJsonWithTimeout(`${API}?action=cancel`, { paymentId }).catch(() => {});
-              setMsg('Payment cancelled. Tap again.');
-              finishResolve();
-            },
-            onError: (e: any) => {
-              const reason = e?.message || (typeof e === 'string' ? e : 'Pi payment failed');
-              setMsg(`Payment error: ${reason} - Tap again.`);
-              finishReject(e);
-            },
-          }
-        );
-      } catch (syncErr) {
-        finishReject(syncErr);
+        auth = await Promise.race([
+          Pi.authenticate(['username', 'payments'], handleIncompletePayment),
+          new Promise((_, rej) =>
+            setTimeout(() => rej(new Error('Auth timed out - Pi did not show Allow popup. Tap again.')), 5000)
+          ),
+        ]);
+      } catch (e: any) {
+        setMsg(e?.message || 'Auth timed out. Tap again.');
+        clearTimers();
+        setBusy(false);
+        return;
       }
-    });
+
+      if (!auth?.accessToken) {
+        setMsg('Login cancelled. Tap again.');
+        clearTimers();
+        setBusy(false);
+        return;
+      }
+      isSessionAuthenticated = true;
+    }
+
+    // POPUP 2 - PAYMENT: Call Pi.createPayment immediately with ZERO delays between auth and payment
+    await Pi.createPayment(
+      {
+        amount: Number(product.piPrice),
+        memo: product.title,
+        metadata: { productId: product.id },
+      },
+      {
+        onReadyForServerApproval: async (paymentId: string) => {
+          // Wallet opened! Cancel 8s pre-wallet timer so approve/payment is never killed
+          if (preWalletTimer) {
+            clearTimeout(preWalletTimer);
+            preWalletTimer = null;
+          }
+          if (!walletSafetyTimer) {
+            walletSafetyTimer = setTimeout(() => {
+              setBusy(false);
+            }, 60000);
+          }
+          const r = await fetch(`${API}?action=approve`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paymentId }),
+          });
+          if (!r.ok) throw new Error('Approve failed ' + r.status);
+        },
+        onReadyForServerCompletion: async (paymentId: string, txid: string) => {
+          try {
+            const r = await fetch(`${API}?action=complete`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ paymentId, txid, productId: product.id }),
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok || !data?.verified) {
+              throw new Error(data?.error || 'Complete failed ' + r.status);
+            }
+            const receipt: PiReceipt = {
+              paymentId,
+              txid,
+              verifiedAt: new Date().toISOString(),
+            };
+            try {
+              localStorage.setItem('gasv_verified', 'true');
+              const u = JSON.parse(localStorage.getItem('gasv_unlocked') || '{}');
+              u[product.id] = true;
+              localStorage.setItem('gasv_unlocked', JSON.stringify(u));
+              const rMap = JSON.parse(localStorage.getItem('gasv_receipts') || '{}');
+              rMap[product.id] = receipt;
+              localStorage.setItem('gasv_receipts', JSON.stringify(rMap));
+            } catch {}
+            if (onUnlocked) {
+              onUnlocked(product.id, receipt);
+            }
+            setMsg(`✅ Unlocked: ${product.title}`);
+          } finally {
+            clearTimers();
+            setBusy(false);
+          }
+        },
+        onCancel: async (paymentId: string) => {
+          clearTimers();
+          setBusy(false);
+          setMsg('Payment cancelled. Tap again.');
+          fetch(`${API}?action=cancel`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paymentId }),
+          }).catch(() => {});
+        },
+        onError: (e: any) => {
+          clearTimers();
+          setBusy(false);
+          const msgText = e?.message || JSON.stringify(e);
+          if (String(msgText).toLowerCase().includes('authenticate')) {
+            isSessionAuthenticated = false;
+          }
+          setMsg('Payment error: ' + msgText + ' - Tap again.');
+        },
+      }
+    );
   } catch (e: any) {
+    clearTimers();
+    setBusy(false);
     setMsg('Error: ' + (e?.message || String(e)) + ' - Tap again.');
-  } finally {
-    clearAll();
   }
 }
 

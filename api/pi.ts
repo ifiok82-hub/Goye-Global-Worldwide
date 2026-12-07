@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 
 const DEFAULT_PI_APP_ID = 'piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr';
-const APPROVE_TIMEOUT_MS = 4000;
 
 const SERVER_CATALOG: Record<string, number> = {
   'ai-training': 2,
@@ -53,27 +52,30 @@ function resolveCorsOrigin(originHeader: string): string {
 }
 
 async function parseJsonBody(req: any): Promise<any> {
-  let body = req.body;
-  if (!body && req.readable) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  let raw = req.body;
+  if (!raw && req.readable) {
     try {
       const chunks: Buffer[] = [];
       for await (const chunk of req) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
-      body = Buffer.concat(chunks).toString('utf8');
-    } catch {
-      body = {};
-    }
-  }
-  if (Buffer.isBuffer(body)) body = body.toString('utf8');
-  if (typeof body === 'string') {
-    try {
-      return JSON.parse(body || '{}');
+      raw = Buffer.concat(chunks).toString('utf8');
     } catch {
       return {};
     }
   }
-  return body || {};
+  if (Buffer.isBuffer(raw)) raw = raw.toString('utf8');
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw || '{}');
+    } catch {
+      return {};
+    }
+  }
+  return {};
 }
 
 function validateCatalogAmount(productId: string, piAmount: unknown): { valid: boolean; expected: number | null; error?: string } {
@@ -100,15 +102,6 @@ function resolvePdfFile(productId: string): { filename: string; fullPath: string
   return { filename: `${safeId}.pdf`, fullPath: candidate };
 }
 
-async function verifyPaymentWithPi(paymentId: string, apiKey: string): Promise<{ ok: boolean; status: number; data: any }> {
-  const res = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`, {
-    method: 'GET',
-    headers: { Authorization: `Key ${apiKey}` },
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
-}
-
 export default async function handler(req: any, res: any) {
   const allowOrigin = resolveCorsOrigin(String(req.headers?.origin || ''));
   res.setHeader('Access-Control-Allow-Origin', allowOrigin);
@@ -126,17 +119,16 @@ export default async function handler(req: any, res: any) {
   const appId = (process.env.PI_APP_ID || DEFAULT_PI_APP_ID).trim();
 
   const url = new URL(req.url || '/', 'https://gasv.store');
-  const body = req.method === 'GET' ? {} : await parseJsonBody(req);
-  const action = String(url.searchParams.get('action') || body?.action || 'health').toLowerCase();
+  const queryAction = (url.searchParams.get('action') || '').toLowerCase();
 
-  if (action === 'forbidden') {
+  if (queryAction === 'forbidden') {
     return res
       .status(403)
       .setHeader('Content-Type', 'text/plain; charset=utf-8')
       .send('Forbidden: Verified Pi receipt required via /api/pi?action=download');
   }
 
-  if (req.method === 'GET' && action === 'health') {
+  if (req.method === 'GET' && (queryAction === '' || queryAction === 'health')) {
     return res.status(200).json({
       ok: true,
       success: true,
@@ -154,6 +146,9 @@ export default async function handler(req: any, res: any) {
     return res.status(500).json({ ok: false, error: 'PI_API_KEY MISSING IN VERCEL' });
   }
 
+  const body = req.method === 'GET' ? {} : await parseJsonBody(req);
+  const action = (queryAction || String(body?.action || 'health')).toLowerCase();
+
   if (action === 'download' && (req.method === 'GET' || req.method === 'POST')) {
     const paymentId = String(url.searchParams.get('paymentId') || body?.paymentId || '').trim();
     const productId = String(url.searchParams.get('productId') || body?.productId || '').trim();
@@ -168,12 +163,15 @@ export default async function handler(req: any, res: any) {
     }
 
     try {
-      const check = await verifyPaymentWithPi(paymentId, apiKey);
-      if (!check.ok) {
-        return res.status(403).json({ ok: false, piStatus: check.status, error: 'Forbidden: Pi receipt verification failed' });
+      const piRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`, {
+        method: 'GET',
+        headers: { Authorization: `Key ${apiKey}` },
+      });
+      const pData: any = await piRes.json().catch(() => ({}));
+      if (!piRes.ok) {
+        return res.status(403).json({ ok: false, piStatus: piRes.status, error: 'Forbidden: Pi receipt verification failed' });
       }
 
-      const pData = check.data || {};
       const isCompleted = pData?.status?.developer_completed === true;
       const isCancelled = pData?.status?.cancelled === true;
       const hasTx = Boolean(pData?.transaction?.txid) && pData?.transaction?.verified !== false;
@@ -215,31 +213,16 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ ok: false, error: 'txid missing' });
   }
 
-  const requestedProductId = String(body?.productId || body?.metadata?.productId || '').trim();
-  if (action === 'approve' && requestedProductId && !Object.prototype.hasOwnProperty.call(SERVER_CATALOG, requestedProductId)) {
-    return res.status(400).json({ ok: false, error: `Unknown product "${requestedProductId}"` });
-  }
-
-  console.log('PI', action, paymentId, 'keyExists', Boolean(apiKey), 'origin', req.headers?.origin || 'none');
-
   try {
-    const controller = action === 'approve' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), APPROVE_TIMEOUT_MS) : null;
-
-    let r: Response;
-    try {
-      r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/${action}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Key ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(action === 'complete' ? { txid } : {}),
-        ...(controller ? { signal: controller.signal } : {}),
-      });
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    // Immediate call to Pi Network API — zero pre-delays on approve
+    const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/${action}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Key ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(action === 'complete' ? { txid } : {}),
+    });
 
     const data: any = await r.json().catch(() => ({}));
     const alreadyDone =
@@ -255,53 +238,52 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    if (action === 'complete') {
-      const verification = await verifyPaymentWithPi(paymentId, apiKey);
-      if (!verification.ok) {
-        return res.status(403).json({
-          ok: false,
-          piStatus: verification.status,
-          error: 'Payment completion could not be verified with Pi Network API',
-        });
-      }
+    if (action === 'approve' || action === 'cancel') {
+      return res.status(200).json({ ok: true, success: true, action, paymentId });
+    }
 
-      const vData = verification.data || {};
-      const isCompleted = vData?.status?.developer_completed === true;
-      const isCancelled = vData?.status?.cancelled === true;
-      const verifiedTxid = String(vData?.transaction?.txid || '').trim();
-      const verifiedProductId = String(vData?.metadata?.productId || requestedProductId).trim();
-      const amountCheck = validateCatalogAmount(verifiedProductId, vData?.amount);
+    // Verify completion receipt directly with Pi API before unlocking product
+    const verifyRes = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}`, {
+      method: 'GET',
+      headers: { Authorization: `Key ${apiKey}` },
+    });
+    const vData: any = await verifyRes.json().catch(() => ({}));
+    if (!verifyRes.ok) {
+      return res.status(403).json({
+        ok: false,
+        piStatus: verifyRes.status,
+        error: 'Payment completion could not be verified with Pi Network API',
+      });
+    }
 
-      if (!isCompleted || isCancelled || !verifiedTxid || verifiedTxid !== txid || !amountCheck.valid) {
-        return res.status(403).json({
-          ok: false,
-          error: amountCheck.error || 'Payment verification mismatch (status, txid, or amount)',
-        });
-      }
+    const requestedProductId = String(body?.productId || body?.metadata?.productId || '').trim();
+    const isCompleted = vData?.status?.developer_completed === true;
+    const isCancelled = vData?.status?.cancelled === true;
+    const verifiedTxid = String(vData?.transaction?.txid || '').trim();
+    const verifiedProductId = String(vData?.metadata?.productId || requestedProductId).trim();
+    const amountCheck = validateCatalogAmount(verifiedProductId, vData?.amount);
 
-      return res.status(200).json({
-        ok: true,
-        success: true,
-        verified: true,
-        action: 'complete',
-        paymentId,
-        txid: verifiedTxid,
-        productId: verifiedProductId,
-        amount: vData?.amount,
+    if (!isCompleted || isCancelled || !verifiedTxid || verifiedTxid !== txid || !amountCheck.valid) {
+      return res.status(403).json({
+        ok: false,
+        error: amountCheck.error || 'Payment verification mismatch (status, txid, or amount)',
       });
     }
 
     return res.status(200).json({
       ok: true,
       success: true,
-      action,
+      verified: true,
+      action: 'complete',
       paymentId,
+      txid: verifiedTxid,
+      productId: verifiedProductId,
+      amount: vData?.amount,
     });
   } catch (err: any) {
-    const isAbort = err?.name === 'AbortError';
-    return res.status(isAbort ? 504 : 500).json({
+    return res.status(500).json({
       ok: false,
-      error: isAbort ? 'Pi approve timed out (<4.2s)' : err?.message || `Pi ${action} failed`,
+      error: err?.message || `Pi ${action} failed`,
     });
   }
 }
