@@ -1,0 +1,325 @@
+URGENT FIX - BUTTON STUCK ON "OPENING PI WALLET..." - GASV ONLY - https://gasv.store
+
+Screenshot proof: CURRICULUM & TRAINING MODULES section, card "Sirwise AI Web3 Academy - 8 Global Modules / Lifetime Access • 2 Pi" - its button is frozen grey "OPENING PI WALLET..." and never opens Wallet. No Popup 1, no Popup 2, button stays disabled forever. This is the bug to fix.
+
+Root cause: setBusy(true) is set, then Pi.authenticate() hangs forever (Pi SDK never resolves because user already authenticated, or Pi Browser blocks second authenticate, or SDK not ready), and there is no force-reset, so button stays disabled. The 20s timeout in old code does NOT run because the await never returns and finally never runs in time, or busy state is per-card but never cleared.
+
+FIX - REPLACE src/lib/piPayment.ts with this version that can NEVER freeze:
+```
+const API = "https://gasv.store/api/pi";
+let lastTap = 0;
+export async function startPiPayment(product:{id:string,title:string,piPrice:number}, setBusy:(v:boolean)=>void, setMsg:(v:string)=>void){
+  const now = Date.now();
+  if(now - lastTap < 3000){ setMsg("Please wait 3 seconds... Tap again."); return; }
+  lastTap = now;
+  setMsg(""); setBusy(true);
+  // FORCE RESET - this MUST run even if Pi hangs. Do NOT rely on finally alone.
+  const forceTimer = setTimeout(()=>{ setBusy(false); setMsg("Pi did not respond in 8s. Tap LOCK again."); }, 8000);
+  const clearAll = ()=>{ clearTimeout(forceTimer); setBusy(false); };
+  try{
+    const Pi = (window as any).Pi;
+    if(!Pi){ setMsg("Open https://gasv.store inside Pi Browser, not Chrome."); clearAll(); return; }
+    // Do NOT await Pi.init forever - wrap it
+    try{ Pi.init({version:"2.0", sandbox:true}); }catch{}
+    // POPUP 1 - AUTH with 8s race - NEVER await forever
+    let auth:any = null;
+    try{
+      auth = await Promise.race([
+        Pi.authenticate(["username","payments"], async (pay:any)=>{
+          if(pay?.identifier){ if(pay?.transaction?.txid) await fetch(API+"?action=complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId:pay.identifier,txid:pay.transaction.txid})}); else await fetch(API+"?action=cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId:pay.identifier})}); }
+        }),
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error("Auth timed out - Pi did not show Allow popup. Tap again.")), 8000))
+      ]);
+    }catch(e:any){ setMsg(e.message||"Auth timed out. Tap again."); clearAll(); return; }
+    if(!auth?.accessToken){ setMsg("Login cancelled. Tap again."); clearAll(); return; }
+    localStorage.setItem('pi_username', auth.user.username);
+    // POPUP 2 - PAYMENT - show Wallet immediately, do NOT wait for anything else first
+    try{
+      await Pi.createPayment({ amount: Number(product.piPrice), memo: product.title, metadata:{ productId: product.id } }, {
+        onReadyForServerApproval: async (paymentId:string)=>{
+          const r = await fetch(API+"?action=approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId})});
+          if(!r.ok) throw new Error("Approve failed "+r.status);
+        },
+        onReadyForServerCompletion: async (paymentId:string, txid:string)=>{
+          const r = await fetch(API+"?action=complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId,txid})});
+          if(!r.ok) throw new Error("Complete failed "+r.status);
+          const u = JSON.parse(localStorage.getItem('gasv_unlocked')||'{}'); u[product.id]=true; localStorage.setItem('gasv_unlocked', JSON.stringify(u));
+          setMsg("✅ Unlocked: "+product.title); window.location.reload();
+        },
+        onCancel: async (paymentId:string)=>{ await fetch(API+"?action=cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId})}); setMsg("Payment cancelled. Tap again."); },
+        onError: (e:any)=>{ setMsg("Payment error: "+(e?.message||JSON.stringify(e))); },
+      });
+    }catch(e:any){ setMsg("Error: "+(e?.message||String(e))+" - Tap again."); }
+  }catch(e:any){ setMsg("Error: "+(e?.message||String(e))+" - Tap again."); }
+  finally{ clearAll(); }
+}
+```
+
+BUTTON RULES - APPLY TO ACADEMY BUNDLE + ALL PRODUCTS:
+- Academy bundle card "Sirwise AI Web3 Academy - 8 Global Modules / Lifetime Access • 2 Pi" MUST use the SAME startPiPayment as every other product. No special handleBuyBundle, no separate Pi code, no direct Pi.createPayment in App.tsx.
+- Button text logic: {busy? "OPENING PI WALLET...":"🔒 LOCK - "+piPrice+" Pi"} - BUT busy MUST auto-clear after 8s via forceTimer above, even if Pi hangs. After 8s, button MUST return to yellow LOCK, never stay grey.
+- Add a small "Tap again if stuck" text under button when msg shows timeout.
+- In App.tsx, each card must have its OWN busy state (useState per Card component, NOT one global busy for whole page). If Academy bundle is busy, other cards must still be tappable. Create a <ProductCard> component with its own useState for busy/msg.
+- On page load, ALWAYS reset: setBusy(false) for all cards. Never load page with button already grey.
+
+VERIFY FOR THIS EXACT CARD: Open https://gasv.store in Pi Browser > Scroll to "Sirwise AI Web3 Academy - 8 Global Modules" > Tap its LOCK - 2 Pi > Within 2s, Popup 1 Allow appears > Tap Allow > Popup 2 Wallet Pay appears > Pay > Shows ✅ Unlocked. If Pi does not respond in 8s, button MUST turn back to yellow LOCK with message "Pi did not respond in 8s. Tap LOCK again." - NEVER stay grey "OPENING PI WALLET..." forever.
+
+---
+
+COPY TO GEMINI — START — RESTORE TO 5-12-2026 + DELETE OLD PAYMENT + NEW 2-POPUP TESTNET PAYMENT — GASV ONLY
+
+App: GASV ONLY. https://gasv.store + https://goyestoreuwg6251.pinet.com. TESTNET ONLY. Do NOT touch any other app.
+
+URGENT - NOT WORKING NOW: Screenshot shows https://gasv.store with products stuck on green "TAPPED - OPENING..." forever - Web3 & Cyber Safety, Crypto, DeFi & Pi Network Global Economy, Digital Marketing & Remote Work Mastery, Capstone Showcase - all stuck green, Wallet never opens. Only AI TRAINING & SOLUTIONS still shows correct yellow LOCK - 2 Pi. The old payment code is broken and stuck.
+
+1. RESTORE APP TO 5-12-2026:
+- Run: git log --oneline --before="2026-12-06" --after="2026-12-04" to find the last GOOD commit on 5-12-2026 (Dec 5, 2026) when the app had full products + images + yellow LOCK buttons working.
+- Run: git restore --source=<5-12-2026-commit-hash> -- . OR git checkout <5-12-2026-commit-hash> -- src/ public/ index.html vercel.json package.json
+- This restores: header GOYE STORE / SIRWISE AI WEB3 ACADEMY, ✅ Pi Verified Testnet, yellow banner "Get the AI Starter & Global Travel Pass for 1 Pi", SIRWISE AI WEB3 ACADEMY heading, all product cards with images + LOCKED ACCESS badge + title + yellow LOCK button, all 16+ products with their Dec 5 prices (2 Pi, 1 Pi, 0.5 Pi, 1.5 Pi).
+- Do NOT restore old payment files from that commit - see Step 2. Restore ONLY layout, images, titles, prices, CSS. Payment files will be replaced fresh in Step 3.
+
+2. DELETE ALL PI TESTNET PAYMENT PROCESS BEFORE:
+Delete COMPLETELY, search entire codebase and delete every trace:
+- Delete ALL old payment files: src/lib/piPayment.ts, src/lib/pi.ts, src/lib/piAuth.ts, src/lib/piCurrency.ts, src/components/PiLoginButton.tsx, src/components/AutoPiConverter.tsx, any file with Pi.createPayment, Pi.authenticate, Pi.init in it EXCEPT the one new file in Step 3.
+- Delete ALL old guards: isPaying, approvingRef, isProcessing stuck true, TAPPED - OPENING state that never resets, single-alert guard, AbortController that never clears, any setTimeout that leaves button green.
+- Delete ALL old alerts: alert('LOCK clicked'), alert('already in progress'), alert('Approve failed'), any debug alert.
+- Delete ALL old api files: api/pi/approve.ts, api/pi/complete.ts, api/pi/cancel.ts, api/pi/approve.js, api/pi/complete.js, any duplicate api/ folder files. Keep ONLY the ONE new file in Step 3.
+- Delete ALL old keys/checks: sk_live_, sk_test_, dajnylab, PI_NETWORK_API_KEY, sandbox:false, Mainnet, old App IDs.
+- After delete, search src/ for "TAPPED", "isPaying", "Pi.createPayment", "Pi.authenticate" - must be ZERO results except the one new file.
+
+3. ENABLE A NEW PI TESTNET PAYMENT FOR ALL APP PRODUCTS - TWO PI POPUPS:
+Create ONLY ONE new payment file: src/lib/piPayment.ts - this is the ONLY place Pi code lives. ALL product LOCK buttons in ALL components call ONLY this file. No other file may call Pi.
+
+New payment MUST show TWO Pi popups in order, for EVERY product:
+- POPUP 1 - PI AUTH: Pi.authenticate(["username","payments"], onIncompletePayment) - MUST show Pi "Allow / Share information" popup. If user cancels, STOP, reset button to yellow LOCK, show "Login cancelled. Tap again."
+- POPUP 2 - PI PAYMENT: Pi.createPayment({ amount, memo, metadata:{productId} }, { onReadyForServerApproval, onReadyForServerCompletion, onCancel, onError }) - MUST show Pi Wallet "Pay" popup. If user cancels Wallet, STOP, reset button, show "Payment cancelled. Tap again."
+
+Full code for src/lib/piPayment.ts - COPY EXACTLY:
+```
+const API = "https://gasv.store/api/pi";
+export async function startPiPayment(product:{id:string,title:string,piPrice:number}, setBusy:(v:boolean)=>void, setMsg:(v:string)=>void){
+  setMsg(""); setBusy(true);
+  const timer = setTimeout(()=>{ setBusy(false); setMsg("Timed out after 20s. Tap again."); }, 20000);
+  try{
+    const Pi = (window as any).Pi;
+    if(!Pi){ setMsg("Open https://gasv.store inside Pi Browser, not Chrome."); return; }
+    Pi.init({version:"2.0", sandbox:true});
+    // POPUP 1 - AUTH
+    const auth = await Pi.authenticate(["username","payments"], async (pay:any)=>{
+      if(pay?.identifier){ if(pay?.transaction?.txid) await fetch(API+"?action=complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId:pay.identifier,txid:pay.transaction.txid})}); else await fetch(API+"?action=cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId:pay.identifier})}); }
+    });
+    if(!auth?.accessToken){ setMsg("Login cancelled. Tap again."); return; }
+    localStorage.setItem('pi_username', auth.user.username);
+    // POPUP 2 - PAYMENT
+    await Pi.createPayment({ amount: Number(product.piPrice), memo: product.title, metadata:{ productId: product.id } }, {
+      onReadyForServerApproval: async (paymentId:string)=>{
+        const r = await fetch(API+"?action=approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId})});
+        if(!r.ok) throw new Error("Approve failed "+r.status);
+      },
+      onReadyForServerCompletion: async (paymentId:string, txid:string)=>{
+        const r = await fetch(API+"?action=complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId,txid})});
+        if(!r.ok) throw new Error("Complete failed "+r.status);
+        const u = JSON.parse(localStorage.getItem('gasv_unlocked')||'{}'); u[product.id]=true; localStorage.setItem('gasv_unlocked', JSON.stringify(u));
+        setMsg("✅ Unlocked: "+product.title); window.location.reload();
+      },
+      onCancel: async (paymentId:string)=>{ await fetch(API+"?action=cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId})}); setMsg("Payment cancelled. Tap again."); },
+      onError: (e:any)=>{ setMsg("Payment error: "+(e?.message||JSON.stringify(e))); },
+    });
+  }catch(e:any){ setMsg("Error: "+(e?.message||String(e))+" - Tap again."); }
+  finally{ clearTimeout(timer); setBusy(false); }
+}
+```
+
+BUTTON RULES FOR ALL PRODUCTS:
+- Every LOCK button: <button type="button" disabled={busy} onClick={()=>startPiPayment(product, setBusyForThisCard, setMsg)} style={{pointerEvents:'auto', position:'relative', zIndex:10}}>{busy? "OPENING PI WALLET...":"🔒 LOCK - "+piPrice+" Pi"}</button>
+- Button shows "OPENING PI WALLET..." for MAX 20s, then ALWAYS resets to yellow LOCK via finally + timeout. NEVER stays green "TAPPED - OPENING..." forever. That stuck green state is DELETED.
+- No button may use <div onClick>, <a>, empty onClick, or old handleUnlock.
+- Products that must all use this new payment: AI TRAINING & SOLUTIONS, DEFI YIELD FARMING, SMART CONTRACT DEVELOPMENT, DIGITAL RECHARGE & VOUCHER SYSTEMS, DIGITAL DOCUMENTATION & ARCHIVING, Sirwise Academy 8 Modules, WEB3 & CYBER SAFETY, CRYPTO DEFI & PI NETWORK GLOBAL ECONOMY, DIGITAL MARKETING & REMOTE WORK MASTERY, CAPSTONE SHOWCASE & BLOCKCHAIN VERIFIED CERTIFICATE, WEB3 & BLOCKCHAIN TRAINING, CRYPTO & DIGITAL MARKETING, RISK MANAGEMENT & COLD STORAGE, AI & PROMPT ENGINEERING MASTERY, GENERATIVE AI FOR BUSINESS, USA & CANADA SOP SAMPLES, PI NETWORK CRASH COURSE, and EVERY other product on the Dec 5 version. No product left on old payment.
+
+BACKEND - ONE FILE ONLY: api/pi.ts as in rest of prompt. Testnet only, PI_API_KEY from env only, key prefix qt0nv0hp is correct, approve in <4.2s, CORS * for gasv.store + goyestoreuwg6251.pinet.com.
+
+VERIFY: Deploy Ready > Close Pi Browser > Open https://gasv.store > Tap LOCK on Web3 & Cyber Safety (the one stuck green before) > POPUP 1 Allow appears > Tap Allow > POPUP 2 Wallet Pay appears > Pay > Shows ✅ Unlocked. Button never stays green. Same on https://goyestoreuwg6251.pinet.com. Same for every product.
+
+GASV OWN VALUES ONLY:
+- App ID: piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr
+- Testnet Key Prefix: qt0nv0hp (this is CORRECT new Pi format, do NOT check for sk_live_ / sk_test_)
+- Testnet Wallet: GCYVS2ZHWCEG3SIQKYVVEGD5QMKJSPGA7IH3DCPSKETEDQTMUSEYFFE7 (reference only)
+- Contact ONLY: WhatsApp +2348033584736 https://wa.me/2348033584736, Email ifiok82@gmail.com
+- Divisions: GOYE Store, Sirwise AI WEB3 Academy, GOYE SERVICES HUB. Tagline: Learn. Work. Earn. Care. Together.
+- Footer: Build GASV-PINET-LINKED
+
+RESTORE FULL GASV.STORE VERSION FROM SCREENSHOTS - DO NOT USE 3-PRODUCT PLAIN VERSION:
+User sent 9 screenshots of https://gasv.store - this is the version to restore. It is NOT 3 plain black cards. It is the full store with header, banners, images on every card, LOCKED ACCESS badge on image, title below image, and yellow LOCK button below title.
+
+HEADER TO RESTORE EXACTLY:
+- Top yellow bar: ✅ Pi Verified Testnet | Logout
+- Header row: GOYE STORE logo (pink GOYE circle) + GOYE STORE / SIRWISE AI • WEB3 • ACADEMY on left, ✅ Pi Verified Testnet pill + hamburger menu on right
+- Yellow banner button: Get the AI Starter & Global Travel Pass for 1 Pi
+- Big heading: SIRWISE AI WEB3 ACADEMY
+- Section: SIRWISE AI WEB3 CLASSROOM / CURRICULUM & TRAINING MODULES / Access accredited modules in applied AI, Smart Contract development, and Web3 finance.
+- Academy card: SIRWISE AI WEB3 ACADEMY / GLOBAL VIRTUAL TRAINING PORTAL • 190+ COUNTRIES / OFFICIAL REGISTRATION RC BN3583878 / badges: 190+ Countries, Trusted Worldwide, Blockchain Verified, RC BN3583878, Job Ready Skills, Pi Network Native
+- Academy bundle card: Sirwise AI Web3 Academy - 8 Global Modules / Lifetime Access • 2 Pi / LOCK - 2 Pi button
+
+FULL PRODUCT LIST TO RESTORE - KEEP TITLES + PRICES EXACTLY AS IN SCREENSHOTS, KEEP ORDER AS BELOW, DO NOT CHANGE PRICES, DO NOT MERGE DUPLICATES:
+1. AI TRAINING & SOLUTIONS - LOCK - 2 Pi - image: woman at desk with triple curved monitors, AI dashboards, keyboard
+2. DEFI YIELD FARMING - LOCK - 2 Pi - image: DeFi dashboard with $2.34B, APY Trend, Active Yield Farms, Liquidity Pools on monitor
+3. SMART CONTRACT DEVELOPMENT - LOCK - 2 Pi - image: woman with glasses at desk, laptop + monitor with code, Ethereum poster, Solidity & Chill mug
+4. DIGITAL RECHARGE & VOUCHER SYSTEMS - LOCK - 0.5 Pi - image: hand holding phone with recharge / voucher app, coffee cup on wooden table
+5. DIGITAL DOCUMENTATION & ARCHIVING - LOCK - 0.5 Pi - image: scanner + laptop + notebook GLOBAL STANDARD ARCHIVING ISO 15489-1:2016, office desk
+6. Sirwise AI Web3 Academy - 8 Global Modules - Lifetime Access 2 Pi - LOCK - 2 Pi - image: SIRWISE ACADEMY Certificate of Graduation gold frame
+7. DEFI YIELD FARMING (Academy Module) - LOCK - 1 Pi - image: same DeFi dashboard as #2
+8. RISK MANAGEMENT & COLD STORAGE - LOCK - 1 Pi - image: large metal vault door VAULT 1A, laptop COLD STORAGE CUSTODY STATUS, phone
+9. WEB3 & BLOCKCHAIN TECHNOLOGY TRAINING - LOCK - 1 Pi - image: group of 5 people around table with holographic blockchain screen, futuristic academy lab
+10. ARTIFICIAL INTELLIGENCE (AI) TRAINING & SOLUTIONS - LOCK - 1 Pi - image: woman at desk with triple curved monitors, AI dashboards (same as #1)
+11. SMART CONTRACT DEVELOPMENT (Academy Module) - LOCK - 1 Pi - image: woman with glasses at desk, laptop + code, Solidity & Chill mug (same as #3)
+12. CRYPTO & DIGITAL MARKETING - LOCK - 1 Pi - image: diverse business team around conference table, laptops, large wall screens with charts + world map
+13. AI & PROMPT ENGINEERING MASTERY (MODULE 1) - LOCK - 1 Pi - image: SIRWISE ACADEMY Certificate of Graduation, [GRADUATE'S NAME], DIGITAL VERIFICATION QR
+14. GENERATIVE AI FOR BUSINESS & CONTENT CREATION (MODULE 2) - LOCK - 1 Pi - image: SIRWISE ACADEMY Certificate of Graduation, same certificate style
+15. USA & CANADA STUDY SOP SAMPLES (10 WINNING SOPS) - LOCK - 1.5 Pi - image: SIRWISE ACADEMY Certificate of Graduation, same certificate style
+16. PI NETWORK CRASH COURSE - LOCK - 1.5 Pi - image: gold Pi Network coin, PI NETWORK GCV CRASH COURSE, LEARN GLOBAL CONSENSUS VALUE, 314,159 GLOBAL CONSENSUS VALUE chart, MASTER WEB3 & PI BLOCKCHAIN ANALYTICS banner - NOTE: this is a COURSE TITLE image only, do NOT add GCV $314,159 claim as price or text anywhere else. Price is ONLY 1.5 Pi.
+
+IMAGE RESTORE RULES:
+- Restore images from git history Dec 5 commit BEFORE delete-all: git log --oneline -20, git restore --source=<yesterday-commit> -- public/images public/assets src/assets public/products - ONLY image files, NEVER restore old .ts/.tsx payment code.
+- If git has no images, download images from Vercel Nov 23 Ready deployment of https://gasv.store and save to public/images/ with same filenames as yesterday.
+- In src/App.tsx, PRODUCTS must be the 16 items above with fields: id, title, piPrice (use exact price: 2, 2, 2, 0.5, 0.5, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, 1.5), image (yesterday filename), desc (one line).
+- Render: <div className="card"><div style={{position:'relative'}}><img src={p.image} style={{width:'100%', height:'220px', objectFit:'cover', borderRadius:'16px'}} /><span style={{position:'absolute', top:12, left:12}}>🔒 LOCKED ACCESS</span></div><h2>{p.title}</h2><button>🔒 LOCK - {p.piPrice} Pi</button></div>
+- If image fails, hide it with onError display none, do NOT show broken icon.
+- Keep ALL payment logic, single api/pi.ts, Pinet link, Testnet-only, validation, CSP exactly as in rest of prompt. Only the product list + header + images change.
+
+PART 1 — DELETE EVERYTHING:
+Delete ALL files in repo except .git. Delete src/, api/, public/, vercel.json, index.html, package-lock.json, node_modules. Empty the repo. No old code survives. No patching. No merging. Then recreate ONLY the 9 files in Part 4. Delete also: sk_live_, sk_test_, dajnylab, PI_NETWORK_API_KEY, RECEIVING_WALLET_ADDRESS, priceUSD, priceNaira, USDT, USDC, Paystack, Flutterwave, PayPal, Stripe, OPay, Visa, Mastercard, GCV, $314,159, sandbox:false, Mainnet, old App ID piappstudio-ZB6ZEYvsQsJOE1egnfGW0NcZYbCA5Gpl, Sandbox slug goye-store-global-sirwise-22cg payment code, isPaying guard, approvingRef, alert('LOCK clicked'), alert('already in progress'), floating chat button, AutoPiConverter fixed overlay, Admin password, admin123, 0000000, +234 803 000 0000, example.com, Lorem, John Doe, sample.pdf, placeholder, FREE PREVIEW, ENROLL, UNLOCK, ACCESS NOW, ratings, learners, UDEMY BESTSELLER.
+
+PART 2 — LINK PINET TO VERCEL, SINGLE BACKEND:
+In ALL files, NEVER use relative /api/pi/approve or window.location.origin + /api. ALWAYS use ABSOLUTE Vercel backend for BOTH URLs: const API = "https://gasv.store/api/pi";
+On PiNet https://goyestoreuwg6251.pinet.com, onReadyForServerApproval MUST POST to https://gasv.store/api/pi?action=approve {paymentId}. Complete: POST https://gasv.store/api/pi?action=complete {paymentId, txid}. Cancel: POST https://gasv.store/api/pi?action=cancel {paymentId}. Download: POST https://gasv.store/api/pi?action=download. Do NOT POST to https://goyestoreuwg6251.pinet.com/api/... — that backend does not exist, that is why it times out and says "Payment Expired! Developer has failed to approve".
+Vercel /api/pi MUST allow CORS from BOTH https://gasv.store AND https://goyestoreuwg6251.pinet.com + https://*.pinet.com: Access-Control-Allow-Origin: request origin if vercel.app or pinet.com or gasv.store else *, Allow-Methods: POST, GET, OPTIONS, Allow-Headers: Content-Type, Authorization, handle OPTIONS 200. Pi.init, Pi.authenticate, Pi.createPayment must run on BOTH hostnames, do NOT block pinet hostname. Log "PI INIT ON" + hostname.
+
+PART 3 — FIX DEAD BUTTONS + NEVER FREEZE:
+Button MUST be real <button>, NOT <div onClick>, NOT <a>. On tap it MUST turn to "OPENING PI WALLET..." within 1 second, and MUST reset within 20s via timeout + finally ALWAYS setBusy(""). NEVER freeze on "TAPPED - OPENING..." or "Processing Pi Payment..." or "Signing in..." forever. No isPaying guard. Every tap = fresh payment. DELETE any full-screen overlay: any div with position:fixed + inset:0, zIndex >100, backdrop, modal, loading spinner that stays mounted. Set ALL parents to pointerEvents:auto, position:relative, zIndex:1. No element may cover LOCK button.
+Flow: FIRST await Pi.authenticate(["username","payments"], onIncompletePayment) — MUST show Allow popup. If user cancels, STOP and reset button. Then Pi.createPayment with all 4 callbacks: onReadyForServerApproval -> RETURN fetch approve, onReadyForServerCompletion -> RETURN fetch complete then unlock ONLY after success, onCancel -> fetch cancel, onError -> log + reset. onIncompletePayment: if txid call complete else call cancel, so yesterday's stuck payment does NOT block today. Add AbortController 15s + try/catch/finally, in finally setBusy("") ALWAYS. On error show real reason + "Tap to try again".
+
+PART 4 — RECREATE ONLY THESE 9 FILES, COPY EXACTLY:
+
+1. package.json
+{ "name":"gasv", "private":true, "type":"module", "scripts":{ "dev":"vite", "build":"tsc -b && vite build" }, "dependencies":{ "react":"^18.3.1", "react-dom":"^18.3.1" }, "devDependencies":{ "@vitejs/plugin-react":"^4.3.1", "typescript":"^5.5.3", "vite":"^5.4.0" } }
+
+2. vite.config.ts
+import { defineConfig } from 'vite'; import react from '@vitejs/plugin-react';
+export default defineConfig({ plugins:[react()], server:{ port:5173 } });
+
+3. tsconfig.json
+{ "compilerOptions":{ "target":"ES2020", "module":"ESNext", "moduleResolution":"bundler", "jsx":"react-jsx", "strict":true, "skipLibCheck":true, "forceConsistentCasingInFileNames":true }, "include":["src"] }
+
+4. vercel.json
+{ "rewrites": [ { "source": "/api/pi", "destination": "/api/pi" }, { "source": "/(.*)", "destination": "/index.html" } ] }
+
+5. public/pi-app-validation.txt
+piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr
+One line, no trailing newline. Must serve at BOTH Vercel and PiNet, rewrite must NOT block it. CSP frame-ancestors must allow https://goyestoreuwg6251.pinet.com https://*.pinet.com https://*.minepi.com https://*.pi.app https://*.piappengine.com https://*.vercel.app https://gasv.store. NO X-Frame-Options. NO COEP.
+
+6. index.html
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>GOYE Store - Learn. Work. Earn. Care. Together.</title><script src="https://sdk.minepi.com/pi-sdk.js"></script><style>body{background:#000;color:#fff;font-family:Arial,sans-serif;margin:0;padding:16px} .card{background:#111;border:1px solid #333;border-radius:16px;padding:16px;margin:16px 0} .lock{width:100%;padding:16px;background:#FFD700;color:#000;border:none;border-radius:12px;font-size:18px;font-weight:800;cursor:pointer} .lock:disabled{background:#555;color:#fff} .badge{display:inline-block;background:#000;color:#FFD700;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-weight:800;font-size:12px} a{color:#FFD700}</style></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+
+7. src/main.tsx
+import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App';
+createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+
+8. src/App.tsx - FULL APP, 16 PRODUCTS
+import { useEffect, useState } from 'react';
+const API = "https://gasv.store/api/pi";
+const PRODUCTS = [
+  { id:"ai-training", title:"AI TRAINING & SOLUTIONS", piPrice:2, image:"/images/ai-training.jpg", desc:"Learn AI tools, prompts, and automation. Real guide." },
+  { id:"defi-yield", title:"DEFI YIELD FARMING", piPrice:2, image:"/images/defi-yield.jpg", desc:"Learn DeFi basics, risks, and yield strategies. Real guide." },
+  { id:"smart-contract-development", title:"SMART CONTRACT DEVELOPMENT", piPrice:2, image:"/images/smart-contract-development.jpg", desc:"Learn smart contracts, Solidity basics, and safe deployment. Real guide." },
+  { id:"digital-recharge-voucher", title:"DIGITAL RECHARGE & VOUCHER SYSTEMS", piPrice:0.5, image:"/images/digital-recharge-voucher.jpg", desc:"Learn digital recharge and voucher systems. Real guide." },
+  { id:"digital-documentation-archiving", title:"DIGITAL DOCUMENTATION & ARCHIVING", piPrice:0.5, image:"/images/digital-documentation-archiving.jpg", desc:"Learn documentation and archiving to a global standard. Real guide." },
+  { id:"sirwise-academy-8-modules", title:"Sirwise AI Web3 Academy - 8 Global Modules - Lifetime Access", piPrice:2, image:"/images/sirwise-certificate.jpg", desc:"All 8 global modules with lifetime access. Real guide." },
+  { id:"defi-yield-academy-module", title:"DEFI YIELD FARMING (Academy Module)", piPrice:1, image:"/images/defi-yield.jpg", desc:"Academy module: DeFi basics, risks, and yield strategies. Real guide." },
+  { id:"risk-management-cold-storage", title:"RISK MANAGEMENT & COLD STORAGE", piPrice:1, image:"/images/risk-management-cold-storage.jpg", desc:"Learn risk management and cold storage custody. Real guide." },
+  { id:"web3-blockchain-training", title:"WEB3 & BLOCKCHAIN TECHNOLOGY TRAINING", piPrice:1, image:"/images/web3-blockchain-training.jpg", desc:"Learn Web3, Pi, wallets, and blockchain building. Real guide." },
+  { id:"ai-training-academy-module", title:"ARTIFICIAL INTELLIGENCE (AI) TRAINING & SOLUTIONS", piPrice:1, image:"/images/ai-training.jpg", desc:"Academy module: AI tools, prompts, and automation. Real guide." },
+  { id:"smart-contract-academy-module", title:"SMART CONTRACT DEVELOPMENT (Academy Module)", piPrice:1, image:"/images/smart-contract-development.jpg", desc:"Academy module: smart contracts and Solidity basics. Real guide." },
+  { id:"crypto-digital-marketing", title:"CRYPTO & DIGITAL MARKETING", piPrice:1, image:"/images/crypto-digital-marketing.jpg", desc:"Learn crypto and digital marketing. Real guide." },
+  { id:"ai-prompt-engineering-module-1", title:"AI & PROMPT ENGINEERING MASTERY (MODULE 1)", piPrice:1, image:"/images/sirwise-certificate.jpg", desc:"Module 1: AI and prompt engineering mastery. Real guide." },
+  { id:"generative-ai-business-module-2", title:"GENERATIVE AI FOR BUSINESS & CONTENT CREATION (MODULE 2)", piPrice:1, image:"/images/sirwise-certificate.jpg", desc:"Module 2: Generative AI for business and content creation. Real guide." },
+  { id:"usa-canada-study-sop-samples", title:"USA & CANADA STUDY SOP SAMPLES (10 WINNING SOPS)", piPrice:1.5, image:"/images/sirwise-certificate.jpg", desc:"10 winning SOP samples for USA and Canada study. Real guide." },
+  { id:"pi-network-crash-course", title:"PI NETWORK CRASH COURSE", piPrice:1.5, image:"/images/pi-network-crash-course.jpg", desc:"Learn Pi Network, Web3, and Pi blockchain analytics. Real guide." },
+];
+export default function App(){
+  const [user,setUser] = useState<string>("");
+  const [busy,setBusy] = useState<string>("");
+  const [msg,setMsg] = useState<string>("");
+  const [unlocked,setUnlocked] = useState<Record<string,boolean>>({});
+  useEffect(()=>{
+    try{ const u = JSON.parse(localStorage.getItem('gasv_unlocked')||'{}'); setUnlocked(u); }catch{}
+    if((window as any).Pi){ try{ (window as any).Pi.init({version:"2.0", sandbox:true}); }catch{} }
+  },[]);
+  function saveUnlock(id:string){ const n={...unlocked,[id]:true}; setUnlocked(n); localStorage.setItem('gasv_unlocked', JSON.stringify(n)); }
+  async function buy(p: typeof PRODUCTS[0]){
+    if(busy) return;
+    setMsg(""); setBusy(p.id);
+    const timer = setTimeout(()=>{ setBusy(""); setMsg("Timed out after 20s. Tap again."); }, 20000);
+    try{
+      const Pi = (window as any).Pi;
+      if(!Pi){ setMsg("Open https://gasv.store inside Pi Browser, not Chrome."); return; }
+      Pi.init({version:"2.0", sandbox:true});
+      const auth = await Pi.authenticate(["username","payments"], async (pay:any)=>{
+        if(pay?.identifier){ if(pay?.transaction?.txid) await fetch(API+"?action=complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId:pay.identifier,txid:pay.transaction.txid})}); else await fetch(API+"?action=cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId:pay.identifier})}); }
+      });
+      if(!auth?.accessToken){ setMsg("Login cancelled. Tap again."); return; }
+      setUser(auth.user.username);
+      await Pi.createPayment({ amount: Number(p.piPrice), memo: p.title, metadata:{ productId:p.id } }, {
+        onReadyForServerApproval: async (paymentId:string)=>{
+          const r = await fetch(API+"?action=approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId})});
+          if(!r.ok) throw new Error("Approve failed "+r.status);
+        },
+        onReadyForServerCompletion: async (paymentId:string, txid:string)=>{
+          const r = await fetch(API+"?action=complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId,txid})});
+          if(!r.ok) throw new Error("Complete failed "+r.status);
+          saveUnlock(p.id); setMsg("✅ Unlocked: "+p.title);
+        },
+        onCancel: async (paymentId:string)=>{ await fetch(API+"?action=cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paymentId})}); setMsg("Payment cancelled. Tap again."); },
+        onError: (e:any)=>{ setMsg("Payment error: "+(e?.message||JSON.stringify(e))); },
+      });
+    }catch(e:any){ setMsg("Error: "+(e?.message||String(e))+" - Tap again."); }
+    finally{ clearTimeout(timer); setBusy(""); }
+  }
+  return (<div><h1>GOYE STORE</h1><p>Learn. Work. Earn. Care. Together.</p><p>{user? "✅ Pi Verified Testnet":"Testnet - Tap LOCK to sign in with Pi"}</p>{msg && <p style={{background:"#222",padding:12,borderRadius:8}}>{msg}</p>}{PRODUCTS.map(p=>(
+    <div key={p.id} className="card"><span className="badge">🔒 {unlocked[p.id]? "UNLOCKED":"LOCKED ACCESS"}</span><h2>{p.title}</h2><p>{p.desc}</p><p>Price: {p.piPrice} Pi</p>{unlocked[p.id]? <p style={{color:"#00ff00",fontWeight:800}}>✅ UNLOCKED - Access granted</p> : <button className="lock" disabled={busy===p.id} onClick={()=>buy(p)}>{busy===p.id? "OPENING PI WALLET...":"🔒 LOCK - "+p.piPrice+" Pi"}</button>}</div>
+  ))}<footer style={{marginTop:32,fontSize:13,opacity:.8}}><p>WhatsApp: <a href="https://wa.me/2348033584736">+2348033584736</a> | Email: ifiok82@gmail.com</p><p>Build GASV-PINET-LINKED - Pi Testnet Only</p></footer></div>);
+  }
+}
+
+9. api/pi.ts - ONE FUNCTION ONLY, TESTNET ONLY
+export default async function handler(req:any, res:any){
+  res.setHeader('Access-Control-Allow-Origin','*');
+  res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');
+  if(req.method==='OPTIONS') return res.status(200).end();
+  const url = new URL(req.url||'', 'https://gasv.store');
+  const action = url.searchParams.get('action') || req.body?.action || 'health';
+  if(req.method==='GET' && action==='health') return res.status(200).json({ ok:true, hasKey: !!process.env.PI_API_KEY, keyPrefix: process.env.PI_API_KEY?.slice(0,8)||'', appId: process.env.PI_APP_ID||'', sandbox:true });
+  const paymentId = req.body?.paymentId; if(!paymentId) return res.status(400).json({error:'paymentId missing'});
+  if(!process.env.PI_API_KEY) return res.status(500).json({error:'PI_API_KEY MISSING IN VERCEL'});
+  let path='approve'; let body:any={};
+  if(action==='complete'){ path='complete'; body={txid:req.body?.txid}; }
+  if(action==='cancel'){ path='cancel'; }
+  if(!['approve','complete','cancel'].includes(action)) return res.status(400).json({error:'invalid action'});
+  console.log('PI', action, paymentId, 'keyExists', !!process.env.PI_API_KEY);
+  const r = await fetch(`https://api.minepi.com/v2/payments/${paymentId}/${path}`, { method:'POST', headers:{ Authorization:`Key ${process.env.PI_API_KEY}`, 'Content-Type':'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) return res.status(r.status).json({ error: data?.error?.message || 'Pi '+path+' failed', piStatus:r.status });
+  return res.status(200).json({ success:true, action });
+}
+
+PART 5 — RULES:
+- No other files. No Admin, no converter, no chat, no overlay, no mock, no fiat. Total Serverless Functions = 1 (api/pi.ts ONLY) - under Hobby limit 12, so Vercel will NOT Build Failed.
+- Vercel env ONLY: PI_APP_ID = piappstudio-QVT1FNbDcNvVGzNMN-1f2LWG9MHQ5pUr and PI_API_KEY = qt0nv0hp... (user sets in Vercel, code never contains it).
+- Vite Build: npm run build, Install: npm install --legacy-peer-deps, Output: dist.
+- Real downloads: public/downloads/ REAL file for EVERY product, min 3 pages real content, if no real file REMOVE product card. Default LOCKED, direct file returns 403, ONLY unlock THAT productId after backend verifies via Pi API GET /v2/payments/{paymentId} status==completed + txid + amount matches.
+- Show ONLY "Pi Verified Testnet", NEVER username. Buttons "🔒 LOCK - X Pi". 7-tap Footer Logo Admin gate for @Ifiok1967 only. Testnet 0.01 Pi test ONLY inside Admin, not public.
+- Approve in <4.2s, no DB delay before approve, no email delay.
+
+VERIFY: Deploy > GET https://gasv.store/api/pi?action=health returns {ok:true, hasKey:true, keyPrefix:"qt0nv0hp"} > Open https://gasv.store in Pi Browser > Tap LOCK > Wallet opens in <5s > Pay > Shows ✅ Unlocked. Same on https://goyestoreuwg6251.pinet.com. No "Payment Expired". Return FULL files, not piecemeal.
+
+COPY TO GEMINI — END

@@ -12,6 +12,8 @@ export interface PiReceipt {
   verifiedAt: string;
 }
 
+let lastTap = 0;
+
 async function postJsonWithTimeout(
   url: string,
   payload: unknown,
@@ -38,13 +40,17 @@ async function handleIncompletePayment(pay: any) {
   if (!paymentId) return;
   try {
     if (pay?.transaction?.txid) {
-      await postJsonWithTimeout(`${API}?action=complete`, {
-        paymentId,
-        txid: pay.transaction.txid,
-        productId: pay?.metadata?.productId,
-      });
+      await postJsonWithTimeout(
+        `${API}?action=complete`,
+        {
+          paymentId,
+          txid: pay.transaction.txid,
+          productId: pay?.metadata?.productId,
+        },
+        6000
+      );
     } else {
-      await postJsonWithTimeout(`${API}?action=cancel`, { paymentId });
+      await postJsonWithTimeout(`${API}?action=cancel`, { paymentId }, 6000);
     }
   } catch (err) {
     console.warn('Incomplete payment cleanup error:', err);
@@ -69,73 +75,92 @@ export async function signInWithPi(
   setMsg: (v: string) => void,
   onVerified: () => void
 ) {
+  const now = Date.now();
+  if (now - lastTap < 3000) {
+    setMsg('Please wait 3 seconds... Tap again.');
+    return;
+  }
+  lastTap = now;
   setMsg('');
   setBusy(true);
-  let settled = false;
-  const timer = setTimeout(() => {
-    if (!settled) {
-      settled = true;
-      setBusy(false);
-      setMsg('Timed out after 20s. Tap again.');
-    }
-  }, 20000);
+
+  const forceTimer = setTimeout(() => {
+    setBusy(false);
+    setMsg('Pi did not respond in 8s. Tap LOCK again.');
+  }, 8000);
+  const clearAll = () => {
+    clearTimeout(forceTimer);
+    setBusy(false);
+  };
 
   try {
     const Pi = (window as any).Pi;
     if (!Pi) {
       setMsg('Open https://gasv.store inside Pi Browser, not Chrome.');
+      clearAll();
       return;
     }
-    console.log('PI INIT ON', window.location.hostname);
-    Pi.init({ version: '2.0', sandbox: true });
+    try {
+      console.log('PI INIT ON', window.location.hostname);
+      Pi.init({ version: '2.0', sandbox: true });
+    } catch {}
 
-    const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+    const auth: any = await Promise.race([
+      Pi.authenticate(['username', 'payments'], handleIncompletePayment),
+      new Promise((_, rej) =>
+        setTimeout(
+          () => rej(new Error('Auth timed out - Pi did not show Allow popup. Tap again.')),
+          8000
+        )
+      ),
+    ]);
+
     if (!auth?.accessToken) {
       setMsg('Login cancelled. Tap again.');
+      clearAll();
       return;
     }
     try {
       localStorage.setItem('gasv_verified', 'true');
-    } catch {
-      // ignore storage errors
-    }
+    } catch {}
     onVerified();
     setMsg('✅ Pi Verified Testnet session ready.');
   } catch (e: any) {
-    setMsg('Error: ' + (e?.message || String(e)) + ' - Tap again.');
+    setMsg(e?.message || 'Auth timed out. Tap again.');
   } finally {
-    settled = true;
-    clearTimeout(timer);
-    setBusy(false);
+    clearAll();
   }
 }
 
-export async function verifyAdminWithPi(
-  setMsg: (v: string) => void
-): Promise<boolean> {
+export async function verifyAdminWithPi(setMsg: (v: string) => void): Promise<boolean> {
   const Pi = (window as any).Pi;
   if (!Pi) {
     setMsg('Open in Pi Browser to verify admin session.');
     return false;
   }
   try {
-    console.log('PI INIT ON', window.location.hostname);
-    Pi.init({ version: '2.0', sandbox: true });
-    const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+    try {
+      console.log('PI INIT ON', window.location.hostname);
+      Pi.init({ version: '2.0', sandbox: true });
+    } catch {}
+    const auth: any = await Promise.race([
+      Pi.authenticate(['username', 'payments'], handleIncompletePayment),
+      new Promise((_, rej) =>
+        setTimeout(() => rej(new Error('Admin verification timed out.')), 8000)
+      ),
+    ]);
     const normalized = String(auth?.user?.username || '').replace(/^@/, '').trim().toLowerCase();
     if (normalized === 'ifiok1967') {
       try {
         localStorage.setItem('gasv_verified', 'true');
-      } catch {
-        // ignore
-      }
+      } catch {}
       setMsg('Admin Testnet verification unlocked.');
       return true;
     }
     setMsg('Authorized Pi admin account required.');
     return false;
-  } catch {
-    setMsg('Admin verification cancelled.');
+  } catch (e: any) {
+    setMsg(e?.message || 'Admin verification cancelled.');
     return false;
   }
 }
@@ -146,52 +171,77 @@ export async function startPiPayment(
   setMsg: (v: string) => void,
   onUnlocked?: (productId: string, receipt: PiReceipt) => void
 ) {
+  const now = Date.now();
+  if (now - lastTap < 3000) {
+    setMsg('Please wait 3 seconds... Tap again.');
+    return;
+  }
+  lastTap = now;
   setMsg('');
   setBusy(true);
-  let settled = false;
 
-  const timer = setTimeout(() => {
-    if (!settled) {
-      settled = true;
-      setBusy(false);
-      setMsg('Timed out after 20s. Tap again.');
-    }
-  }, 20000);
+  // FORCE RESET - runs even if Pi SDK hangs so button NEVER stays grey
+  const forceTimer = setTimeout(() => {
+    setBusy(false);
+    setMsg('Pi did not respond in 8s. Tap LOCK again.');
+  }, 8000);
+  const clearAll = () => {
+    clearTimeout(forceTimer);
+    setBusy(false);
+  };
 
   try {
     const Pi = (window as any).Pi;
     if (!Pi) {
       setMsg('Open https://gasv.store inside Pi Browser, not Chrome.');
+      clearAll();
       return;
     }
 
-    console.log('PI INIT ON', window.location.hostname);
-    Pi.init({ version: '2.0', sandbox: true });
+    try {
+      console.log('PI INIT ON', window.location.hostname);
+      Pi.init({ version: '2.0', sandbox: true });
+    } catch {}
 
-    // POPUP 1 - PI AUTH
-    const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
+    // POPUP 1 - AUTH with 8s race - NEVER await forever
+    let auth: any = null;
+    try {
+      auth = await Promise.race([
+        Pi.authenticate(['username', 'payments'], handleIncompletePayment),
+        new Promise((_, rej) =>
+          setTimeout(
+            () => rej(new Error('Auth timed out - Pi did not show Allow popup. Tap again.')),
+            8000
+          )
+        ),
+      ]);
+    } catch (e: any) {
+      setMsg(e?.message || 'Auth timed out. Tap again.');
+      clearAll();
+      return;
+    }
+
     if (!auth?.accessToken) {
       setMsg('Login cancelled. Tap again.');
+      clearAll();
       return;
     }
     try {
       localStorage.setItem('gasv_verified', 'true');
-    } catch {
-      // ignore storage errors
-    }
+    } catch {}
 
-    // POPUP 2 - PI PAYMENT
+    // POPUP 2 - PAYMENT - open Wallet immediately
     await new Promise<void>((resolve, reject) => {
-      let done = false;
+      let settled = false;
       const finishResolve = () => {
-        if (!done) {
-          done = true;
+        if (!settled) {
+          settled = true;
           resolve();
         }
       };
       const finishReject = (err: unknown) => {
-        if (!done) {
-          done = true;
+        if (!settled) {
+          settled = true;
           reject(err);
         }
       };
@@ -235,9 +285,7 @@ export async function startPiPayment(
                   const rMap = JSON.parse(localStorage.getItem('gasv_receipts') || '{}');
                   rMap[product.id] = receipt;
                   localStorage.setItem('gasv_receipts', JSON.stringify(rMap));
-                } catch {
-                  // ignore storage errors
-                }
+                } catch {}
                 if (onUnlocked) {
                   onUnlocked(product.id, receipt);
                 }
@@ -267,23 +315,21 @@ export async function startPiPayment(
   } catch (e: any) {
     setMsg('Error: ' + (e?.message || String(e)) + ' - Tap again.');
   } finally {
-    settled = true;
-    clearTimeout(timer);
-    setBusy(false);
+    clearAll();
   }
 }
 
 export async function downloadVerifiedGuide(
   productId: string,
   paymentId: string,
-  setDownloadingId: (id: string) => void,
+  setDownloading: (v: boolean) => void,
   setMsg: (msg: string) => void
 ) {
   if (!paymentId) {
     setMsg('Verified Pi receipt required before downloading.');
     return;
   }
-  setDownloadingId(productId);
+  setDownloading(true);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -310,6 +356,6 @@ export async function downloadVerifiedGuide(
     setMsg(`Download error: ${err?.message || 'Verification failed'} - Tap again.`);
   } finally {
     clearTimeout(timer);
-    setDownloadingId('');
+    setDownloading(false);
   }
 }

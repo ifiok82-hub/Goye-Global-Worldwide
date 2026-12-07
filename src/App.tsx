@@ -182,18 +182,201 @@ const ACADEMY_BADGES = [
   'Pi Network Native',
 ];
 
+function isTimeoutMessage(text: string): boolean {
+  const lower = text.toLowerCase();
+  return (
+    lower.includes('did not respond') ||
+    lower.includes('timed out') ||
+    lower.includes('tap lock again') ||
+    lower.includes('tap again')
+  );
+}
+
+interface ProductCardProps {
+  product: Product;
+  receipt?: PiReceipt;
+  onUnlocked: (productId: string, receipt: PiReceipt) => void;
+  variant?: 'standard' | 'bundle' | 'banner' | 'admin';
+}
+
+function ProductCard({ product, receipt, onUnlocked, variant = 'standard' }: ProductCardProps) {
+  const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [cardMsg, setCardMsg] = useState('');
+
+  useEffect(() => {
+    setBusy(false);
+    setDownloading(false);
+  }, []);
+
+  const isUnlocked = Boolean(receipt?.paymentId);
+  const showStuckHint = Boolean(cardMsg) && isTimeoutMessage(cardMsg);
+
+  if (variant === 'banner') {
+    return (
+      <div style={{ marginBottom: 18, position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
+        {isUnlocked ? (
+          <button
+            type="button"
+            className="lock"
+            disabled={downloading}
+            onClick={() =>
+              downloadVerifiedGuide(product.id, receipt?.paymentId || '', setDownloading, setCardMsg)
+            }
+            style={{
+              background: '#16a34a',
+              color: '#fff',
+              fontSize: 15,
+              position: 'relative',
+              zIndex: 10,
+              pointerEvents: 'auto',
+            }}
+          >
+            {downloading
+              ? 'VERIFYING DOWNLOAD...'
+              : '✅ AI Starter & Global Travel Pass Unlocked — Download PDF'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="lock"
+            disabled={busy}
+            onClick={() => startPiPayment(product, setBusy, setCardMsg, onUnlocked)}
+            style={{ fontSize: 15, position: 'relative', zIndex: 10, pointerEvents: 'auto' }}
+          >
+            {busy
+              ? 'OPENING PI WALLET...'
+              : 'Get the AI Starter & Global Travel Pass for 1 Pi'}
+          </button>
+        )}
+        {cardMsg && (
+          <p
+            style={{
+              margin: '8px 0 0 0',
+              padding: '8px 12px',
+              background: '#222',
+              borderRadius: 8,
+              fontSize: 13,
+            }}
+          >
+            {cardMsg}
+          </p>
+        )}
+        {showStuckHint && (
+          <p style={{ margin: '4px 0 0 0', fontSize: 12, color: '#FFD700' }}>
+            Tap again if stuck
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="card" style={variant === 'admin' ? { borderColor: '#FFD700' } : undefined}>
+      {variant === 'standard' && product.image && (
+        <div style={{ position: 'relative' }}>
+          <img
+            src={product.image}
+            alt={product.title}
+            style={{
+              width: '100%',
+              height: '220px',
+              objectFit: 'cover',
+              borderRadius: '16px',
+              display: 'block',
+            }}
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+          <span className="badge" style={{ position: 'absolute', top: 12, left: 12 }}>
+            {isUnlocked ? '✅ UNLOCKED' : '🔒 LOCKED ACCESS'}
+          </span>
+        </div>
+      )}
+
+      {variant === 'admin' && <span className="badge">ADMIN TESTNET DIAGNOSTIC</span>}
+
+      {variant === 'bundle' ? (
+        <>
+          <h2 style={{ margin: '0 0 6px 0', fontSize: 20 }}>
+            Sirwise AI Web3 Academy - 8 Global Modules
+          </h2>
+          <p style={{ margin: '0 0 12px 0', color: '#FFD700', fontWeight: 700 }}>
+            Lifetime Access • 2 Pi
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 style={{ margin: '14px 0 8px 0' }}>{product.title}</h2>
+          <p style={{ margin: '0 0 8px 0', color: '#ccc' }}>{product.desc}</p>
+          <p style={{ margin: '0 0 12px 0', fontWeight: 700 }}>Price: {product.piPrice} Pi</p>
+        </>
+      )}
+
+      {isUnlocked ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p style={{ color: '#00ff00', fontWeight: 800, margin: 0 }}>
+            ✅ UNLOCKED - Access granted
+          </p>
+          <button
+            type="button"
+            className="lock"
+            disabled={downloading}
+            onClick={() =>
+              downloadVerifiedGuide(product.id, receipt?.paymentId || '', setDownloading, setCardMsg)
+            }
+            style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
+          >
+            {downloading ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="lock"
+          disabled={busy}
+          onClick={() => startPiPayment(product, setBusy, setCardMsg, onUnlocked)}
+          style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
+        >
+          {busy ? 'OPENING PI WALLET...' : `🔒 LOCK - ${product.piPrice} Pi`}
+        </button>
+      )}
+
+      {cardMsg && (
+        <p
+          style={{
+            margin: '10px 0 0 0',
+            padding: '8px 12px',
+            background: '#222',
+            borderRadius: 8,
+            fontSize: 13,
+          }}
+        >
+          {cardMsg}
+        </p>
+      )}
+      {showStuckHint && (
+        <p style={{ margin: '4px 0 0 0', fontSize: 12, color: '#FFD700' }}>
+          Tap again if stuck
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [verified, setVerified] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
-  const [busyId, setBusyId] = useState('');
-  const [downloadingId, setDownloadingId] = useState('');
   const [msg, setMsg] = useState('');
   const [receipts, setReceipts] = useState<Record<string, PiReceipt>>({});
   const footerTapCountRef = useRef(0);
   const footerTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    setAuthBusy(false);
     try {
       const saved = JSON.parse(localStorage.getItem('gasv_receipts') || '{}');
       if (saved && typeof saved === 'object') {
@@ -227,15 +410,6 @@ export default function App() {
     setMsg('Signed out of Pi session.');
   }
 
-  function triggerBuy(product: Product) {
-    startPiPayment(
-      product,
-      (isBusy) => setBusyId(isBusy ? product.id : ''),
-      setMsg,
-      handleUnlocked
-    );
-  }
-
   async function handleFooterLogoTap() {
     footerTapCountRef.current += 1;
     if (footerTapTimerRef.current) {
@@ -258,8 +432,6 @@ export default function App() {
   }
 
   const academyBundle = PRODUCTS[5];
-  const academyBundleUnlocked = Boolean(receipts[academyBundle.id]?.paymentId);
-  const starterUnlocked = Boolean(receipts[STARTER_PASS_PRODUCT.id]?.paymentId);
 
   return (
     <div style={{ maxWidth: 960, margin: '0 auto', position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
@@ -302,14 +474,8 @@ export default function App() {
         ) : (
           <button
             type="button"
-            disabled={busyId === '__auth__'}
-            onClick={() =>
-              signInWithPi(
-                (v) => setBusyId(v ? '__auth__' : ''),
-                setMsg,
-                () => setVerified(true)
-              )
-            }
+            disabled={authBusy}
+            onClick={() => signInWithPi(setAuthBusy, setMsg, () => setVerified(true))}
             style={{
               background: '#000',
               color: '#FFD700',
@@ -324,7 +490,7 @@ export default function App() {
               pointerEvents: 'auto',
             }}
           >
-            {busyId === '__auth__' ? 'OPENING PI WALLET...' : 'Sign In with Pi'}
+            {authBusy ? 'OPENING PI WALLET...' : 'Sign In with Pi'}
           </button>
         )}
       </div>
@@ -373,15 +539,11 @@ export default function App() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
+            disabled={!verified && authBusy}
             onClick={
               verified
                 ? undefined
-                : () =>
-                    signInWithPi(
-                      (v) => setBusyId(v ? '__auth__' : ''),
-                      setMsg,
-                      () => setVerified(true)
-                    )
+                : () => signInWithPi(setAuthBusy, setMsg, () => setVerified(true))
             }
             style={{
               background: '#111',
@@ -451,47 +613,12 @@ export default function App() {
       )}
 
       {/* Yellow banner button */}
-      <div style={{ marginBottom: 18, position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
-        {starterUnlocked ? (
-          <button
-            type="button"
-            className="lock"
-            disabled={downloadingId === STARTER_PASS_PRODUCT.id}
-            onClick={() =>
-              downloadVerifiedGuide(
-                STARTER_PASS_PRODUCT.id,
-                receipts[STARTER_PASS_PRODUCT.id]?.paymentId || '',
-                setDownloadingId,
-                setMsg
-              )
-            }
-            style={{
-              background: '#16a34a',
-              color: '#fff',
-              fontSize: 15,
-              position: 'relative',
-              zIndex: 10,
-              pointerEvents: 'auto',
-            }}
-          >
-            {downloadingId === STARTER_PASS_PRODUCT.id
-              ? 'VERIFYING DOWNLOAD...'
-              : '✅ AI Starter & Global Travel Pass Unlocked — Download PDF'}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="lock"
-            disabled={busyId === STARTER_PASS_PRODUCT.id}
-            onClick={() => triggerBuy(STARTER_PASS_PRODUCT)}
-            style={{ fontSize: 15, position: 'relative', zIndex: 10, pointerEvents: 'auto' }}
-          >
-            {busyId === STARTER_PASS_PRODUCT.id
-              ? 'OPENING PI WALLET...'
-              : 'Get the AI Starter & Global Travel Pass for 1 Pi'}
-          </button>
-        )}
-      </div>
+      <ProductCard
+        product={STARTER_PASS_PRODUCT}
+        receipt={receipts[STARTER_PASS_PRODUCT.id]}
+        onUnlocked={handleUnlocked}
+        variant="banner"
+      />
 
       {msg && (
         <p
@@ -562,134 +689,34 @@ export default function App() {
         </div>
 
         {/* Academy bundle card */}
-        <div className="card">
-          <h2 style={{ margin: '0 0 6px 0', fontSize: 20 }}>
-            Sirwise AI Web3 Academy - 8 Global Modules
-          </h2>
-          <p style={{ margin: '0 0 12px 0', color: '#FFD700', fontWeight: 700 }}>
-            Lifetime Access • 2 Pi
-          </p>
-          {academyBundleUnlocked ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <p style={{ color: '#00ff00', fontWeight: 800, margin: 0 }}>
-                ✅ UNLOCKED - Access granted
-              </p>
-              <button
-                type="button"
-                className="lock"
-                disabled={downloadingId === academyBundle.id}
-                onClick={() =>
-                  downloadVerifiedGuide(
-                    academyBundle.id,
-                    receipts[academyBundle.id]?.paymentId || '',
-                    setDownloadingId,
-                    setMsg
-                  )
-                }
-                style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
-              >
-                {downloadingId === academyBundle.id ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="lock"
-              disabled={busyId === academyBundle.id}
-              onClick={() => triggerBuy(academyBundle)}
-              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
-            >
-              {busyId === academyBundle.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 2 Pi'}
-            </button>
-          )}
-        </div>
+        <ProductCard
+          product={academyBundle}
+          receipt={receipts[academyBundle.id]}
+          onUnlocked={handleUnlocked}
+          variant="bundle"
+        />
       </section>
 
       {/* Full Products List */}
       <section id="modules" style={{ position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
-        {PRODUCTS.map((p) => {
-          const isUnlocked = Boolean(receipts[p.id]?.paymentId);
-          const isBusy = busyId === p.id;
-          return (
-            <div key={p.id} className="card">
-              <div style={{ position: 'relative' }}>
-                <img
-                  src={p.image}
-                  alt={p.title}
-                  style={{
-                    width: '100%',
-                    height: '220px',
-                    objectFit: 'cover',
-                    borderRadius: '16px',
-                    display: 'block',
-                  }}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-                <span className="badge" style={{ position: 'absolute', top: 12, left: 12 }}>
-                  {isUnlocked ? '✅ UNLOCKED' : '🔒 LOCKED ACCESS'}
-                </span>
-              </div>
-              <h2 style={{ margin: '14px 0 8px 0' }}>{p.title}</h2>
-              <p style={{ margin: '0 0 8px 0', color: '#ccc' }}>{p.desc}</p>
-              <p style={{ margin: '0 0 12px 0', fontWeight: 700 }}>Price: {p.piPrice} Pi</p>
-              {isUnlocked ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <p style={{ color: '#00ff00', fontWeight: 800, margin: 0 }}>
-                    ✅ UNLOCKED - Access granted
-                  </p>
-                  <button
-                    type="button"
-                    className="lock"
-                    disabled={downloadingId === p.id}
-                    onClick={() =>
-                      downloadVerifiedGuide(
-                        p.id,
-                        receipts[p.id]?.paymentId || '',
-                        setDownloadingId,
-                        setMsg
-                      )
-                    }
-                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
-                  >
-                    {downloadingId === p.id ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="lock"
-                  disabled={isBusy}
-                  onClick={() => triggerBuy(p)}
-                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
-                >
-                  {isBusy ? 'OPENING PI WALLET...' : `🔒 LOCK - ${p.piPrice} Pi`}
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {PRODUCTS.map((p) => (
+          <ProductCard
+            key={p.id}
+            product={p}
+            receipt={receipts[p.id]}
+            onUnlocked={handleUnlocked}
+            variant="standard"
+          />
+        ))}
       </section>
 
       {adminUnlocked && (
-        <div className="card" style={{ borderColor: '#FFD700' }}>
-          <span className="badge">ADMIN TESTNET DIAGNOSTIC</span>
-          <h2 style={{ margin: '12px 0 8px 0' }}>{ADMIN_TEST_PRODUCT.title}</h2>
-          <p style={{ margin: '0 0 8px 0', color: '#ccc' }}>{ADMIN_TEST_PRODUCT.desc}</p>
-          <p style={{ margin: '0 0 12px 0', fontWeight: 700 }}>
-            Price: {ADMIN_TEST_PRODUCT.piPrice} Pi
-          </p>
-          <button
-            type="button"
-            className="lock"
-            disabled={busyId === ADMIN_TEST_PRODUCT.id}
-            onClick={() => triggerBuy(ADMIN_TEST_PRODUCT)}
-            style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
-          >
-            {busyId === ADMIN_TEST_PRODUCT.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 0.01 Pi'}
-          </button>
-        </div>
+        <ProductCard
+          product={ADMIN_TEST_PRODUCT}
+          receipt={receipts[ADMIN_TEST_PRODUCT.id]}
+          onUnlocked={handleUnlocked}
+          variant="admin"
+        />
       )}
 
       <footer
