@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  downloadVerifiedGuide,
+  initPiSdk,
+  signInWithPi,
+  startPiPayment,
+  verifyAdminWithPi,
+  type PiProduct,
+  type PiReceipt,
+} from './lib/piPayment';
 
-const API = 'https://gasv.store/api/pi';
-
-interface Product {
-  id: string;
-  title: string;
-  piPrice: number;
+interface Product extends PiProduct {
   image: string;
   desc: string;
-}
-
-interface Receipt {
-  paymentId: string;
-  txid: string;
-  verifiedAt: string;
 }
 
 const STARTER_PASS_PRODUCT: Product = {
@@ -137,6 +135,34 @@ const PRODUCTS: Product[] = [
     image: '/images/old/pi-network.jpg',
     desc: 'Learn Pi Network, Web3, and Pi blockchain analytics. Real guide.',
   },
+  {
+    id: 'web3-cyber-safety',
+    title: 'WEB3 & CYBER SAFETY',
+    piPrice: 1,
+    image: '/images/specializations/cold_storage_vault_1791357375533.jpg',
+    desc: 'Wallet hygiene, phishing defense, and operational Web3 safety. Real guide.',
+  },
+  {
+    id: 'crypto-defi-pi-economy',
+    title: 'CRYPTO, DEFI & PI NETWORK GLOBAL ECONOMY',
+    piPrice: 1,
+    image: '/images/specializations/defi_yield_farming_1791357364300.jpg',
+    desc: 'Decentralized finance and Pi utility ecosystem strategies. Real guide.',
+  },
+  {
+    id: 'digital-marketing-remote-work',
+    title: 'DIGITAL MARKETING & REMOTE WORK MASTERY',
+    piPrice: 1,
+    image: '/images/specializations/crypto_digital_marketing_1791357405791.jpg',
+    desc: 'Global digital marketing funnels and remote income workflows. Real guide.',
+  },
+  {
+    id: 'capstone-showcase-certificate',
+    title: 'CAPSTONE SHOWCASE & BLOCKCHAIN VERIFIED CERTIFICATE',
+    piPrice: 1,
+    image: '/images/specializations/sirwise_certification_credential_1791357353279.jpg',
+    desc: 'Final Web3 builder capstone project and verification guide. Real guide.',
+  },
 ];
 
 const ADMIN_TEST_PRODUCT: Product = {
@@ -156,35 +182,14 @@ const ACADEMY_BADGES = [
   'Pi Network Native',
 ];
 
-async function postJsonWithTimeout(
-  url: string,
-  payload: unknown,
-  timeoutMs = 15000
-): Promise<{ ok: boolean; status: number; data: any }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok && data?.ok !== false, status: res.status, data };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export default function App() {
   const [verified, setVerified] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
-  const [busy, setBusy] = useState('');
+  const [busyId, setBusyId] = useState('');
   const [downloadingId, setDownloadingId] = useState('');
   const [msg, setMsg] = useState('');
-  const [receipts, setReceipts] = useState<Record<string, Receipt>>({});
+  const [receipts, setReceipts] = useState<Record<string, PiReceipt>>({});
   const footerTapCountRef = useRef(0);
   const footerTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -200,35 +205,15 @@ export default function App() {
     } catch {
       // ignore invalid storage
     }
-
-    const Pi = (window as any).Pi;
-    if (Pi) {
-      try {
-        console.log('PI INIT ON', window.location.hostname);
-        Pi.init({ version: '2.0', sandbox: true });
-      } catch (err) {
-        console.warn('PI INIT WARNING', err);
-      }
-    }
+    initPiSdk();
   }, []);
 
-  function saveReceipt(productId: string, paymentId: string, txid: string) {
-    setReceipts((prev) => {
-      const next: Record<string, Receipt> = {
-        ...prev,
-        [productId]: {
-          paymentId,
-          txid,
-          verifiedAt: new Date().toISOString(),
-        },
-      };
-      try {
-        localStorage.setItem('gasv_receipts', JSON.stringify(next));
-      } catch {
-        // ignore storage quota errors
-      }
-      return next;
-    });
+  function handleUnlocked(productId: string, receipt: PiReceipt) {
+    setVerified(true);
+    setReceipts((prev) => ({
+      ...prev,
+      [productId]: receipt,
+    }));
   }
 
   function handleLogout() {
@@ -242,215 +227,13 @@ export default function App() {
     setMsg('Signed out of Pi session.');
   }
 
-  async function handleIncompletePayment(pay: any) {
-    const paymentId = pay?.identifier || pay?.paymentId;
-    if (!paymentId) return;
-    try {
-      if (pay?.transaction?.txid) {
-        await postJsonWithTimeout(`${API}?action=complete`, {
-          paymentId,
-          txid: pay.transaction.txid,
-          productId: pay?.metadata?.productId,
-        });
-      } else {
-        await postJsonWithTimeout(`${API}?action=cancel`, { paymentId });
-      }
-    } catch (err) {
-      console.warn('Incomplete payment cleanup error:', err);
-    }
-  }
-
-  async function signInPi() {
-    setMsg('');
-    setBusy('__auth__');
-    let settled = false;
-    const safetyTimer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        setBusy('');
-        setMsg('Timed out after 20s. Tap to try again.');
-      }
-    }, 20000);
-
-    try {
-      const Pi = (window as any).Pi;
-      if (!Pi) {
-        setMsg('Open https://gasv.store inside Pi Browser, not Chrome.');
-        return;
-      }
-      console.log('PI INIT ON', window.location.hostname);
-      Pi.init({ version: '2.0', sandbox: true });
-      const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
-      if (!auth?.accessToken) {
-        setMsg('Login cancelled. Tap to try again.');
-        return;
-      }
-      setVerified(true);
-      try {
-        localStorage.setItem('gasv_verified', 'true');
-      } catch {
-        // ignore storage errors
-      }
-      setMsg('✅ Pi Verified Testnet session ready.');
-    } catch (err: any) {
-      setMsg(`Error: ${err?.message || String(err)} - Tap to try again.`);
-    } finally {
-      settled = true;
-      clearTimeout(safetyTimer);
-      setBusy('');
-    }
-  }
-
-  async function buy(p: Product) {
-    setMsg('');
-    setBusy(p.id);
-    let settled = false;
-
-    const safetyTimer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        setBusy('');
-        setMsg('Timed out after 20s. Tap to try again.');
-      }
-    }, 20000);
-
-    try {
-      const Pi = (window as any).Pi;
-      if (!Pi) {
-        setMsg('Open https://gasv.store inside Pi Browser, not a standard browser.');
-        return;
-      }
-
-      console.log('PI INIT ON', window.location.hostname);
-      Pi.init({ version: '2.0', sandbox: true });
-
-      const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
-      if (!auth?.accessToken) {
-        setMsg('Login cancelled. Tap to try again.');
-        return;
-      }
-      setVerified(true);
-      try {
-        localStorage.setItem('gasv_verified', 'true');
-      } catch {
-        // ignore storage errors
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        let done = false;
-        const finishResolve = () => {
-          if (!done) {
-            done = true;
-            resolve();
-          }
-        };
-        const finishReject = (err: unknown) => {
-          if (!done) {
-            done = true;
-            reject(err);
-          }
-        };
-
-        try {
-          Pi.createPayment(
-            {
-              amount: Number(p.piPrice),
-              memo: p.title,
-              metadata: { productId: p.id },
-            },
-            {
-              onReadyForServerApproval: async (paymentId: string) => {
-                const res = await postJsonWithTimeout(`${API}?action=approve`, {
-                  paymentId,
-                  productId: p.id,
-                });
-                if (!res.ok) {
-                  throw new Error(res.data?.error || `Approve failed (${res.status})`);
-                }
-              },
-              onReadyForServerCompletion: async (paymentId: string, txid: string) => {
-                try {
-                  const res = await postJsonWithTimeout(`${API}?action=complete`, {
-                    paymentId,
-                    txid,
-                    productId: p.id,
-                  });
-                  if (!res.ok || !res.data?.verified) {
-                    throw new Error(res.data?.error || `Complete failed (${res.status})`);
-                  }
-                  saveReceipt(p.id, paymentId, txid);
-                  setMsg(`✅ Unlocked: ${p.title}`);
-                  finishResolve();
-                } catch (err) {
-                  finishReject(err);
-                  throw err;
-                }
-              },
-              onCancel: async (paymentId: string) => {
-                await postJsonWithTimeout(`${API}?action=cancel`, { paymentId }).catch(() => {});
-                setMsg('Payment cancelled. Tap to try again.');
-                finishResolve();
-              },
-              onError: (err: any) => {
-                const reason = err?.message || (typeof err === 'string' ? err : 'Pi payment error');
-                setMsg(`Payment error: ${reason} - Tap to try again.`);
-                finishReject(err);
-              },
-            }
-          );
-        } catch (syncErr) {
-          finishReject(syncErr);
-        }
-      });
-    } catch (err: any) {
-      const reason = err?.message || String(err || 'Unexpected error');
-      setMsg(`Error: ${reason} - Tap to try again.`);
-    } finally {
-      settled = true;
-      clearTimeout(safetyTimer);
-      setBusy('');
-    }
-  }
-
-  async function downloadGuide(productId: string) {
-    const receipt = receipts[productId];
-    if (!receipt?.paymentId) {
-      setMsg('Verified Pi receipt required before downloading.');
-      return;
-    }
-
-    setDownloadingId(productId);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-
-    try {
-      const res = await fetch(`${API}?action=download`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentId: receipt.paymentId, productId }),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.error || `Download rejected (${res.status})`);
-      }
-
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = `${productId}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
-    } catch (err: any) {
-      setMsg(`Download error: ${err?.message || 'Verification failed'} - Tap to try again.`);
-    } finally {
-      clearTimeout(timer);
-      setDownloadingId('');
-    }
+  function triggerBuy(product: Product) {
+    startPiPayment(
+      product,
+      (isBusy) => setBusyId(isBusy ? product.id : ''),
+      setMsg,
+      handleUnlocked
+    );
   }
 
   async function handleFooterLogoTap() {
@@ -465,26 +248,12 @@ export default function App() {
     if (footerTapCountRef.current < 7) return;
     footerTapCountRef.current = 0;
 
-    const Pi = (window as any).Pi;
-    if (!Pi) {
-      setMsg('Open in Pi Browser to verify admin session.');
-      return;
-    }
-
-    try {
-      Pi.init({ version: '2.0', sandbox: true });
-      const auth = await Pi.authenticate(['username', 'payments'], handleIncompletePayment);
-      const normalized = String(auth?.user?.username || '').replace(/^@/, '').trim().toLowerCase();
-      if (normalized === 'ifiok1967') {
-        setVerified(true);
-        setAdminUnlocked(true);
-        setMsg('Admin Testnet verification unlocked.');
-      } else {
-        setAdminUnlocked(false);
-        setMsg('Authorized Pi admin account required.');
-      }
-    } catch {
-      setMsg('Admin verification cancelled.');
+    const ok = await verifyAdminWithPi(setMsg);
+    if (ok) {
+      setVerified(true);
+      setAdminUnlocked(true);
+    } else {
+      setAdminUnlocked(false);
     }
   }
 
@@ -533,8 +302,14 @@ export default function App() {
         ) : (
           <button
             type="button"
-            onClick={signInPi}
-            disabled={busy === '__auth__'}
+            disabled={busyId === '__auth__'}
+            onClick={() =>
+              signInWithPi(
+                (v) => setBusyId(v ? '__auth__' : ''),
+                setMsg,
+                () => setVerified(true)
+              )
+            }
             style={{
               background: '#000',
               color: '#FFD700',
@@ -549,7 +324,7 @@ export default function App() {
               pointerEvents: 'auto',
             }}
           >
-            {busy === '__auth__' ? 'OPENING PI WALLET...' : 'Sign In with Pi'}
+            {busyId === '__auth__' ? 'OPENING PI WALLET...' : 'Sign In with Pi'}
           </button>
         )}
       </div>
@@ -598,7 +373,16 @@ export default function App() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
-            onClick={verified ? undefined : signInPi}
+            onClick={
+              verified
+                ? undefined
+                : () =>
+                    signInWithPi(
+                      (v) => setBusyId(v ? '__auth__' : ''),
+                      setMsg,
+                      () => setVerified(true)
+                    )
+            }
             style={{
               background: '#111',
               color: '#FFD700',
@@ -658,10 +442,10 @@ export default function App() {
             Classroom
           </a>
           <a href="#modules" onClick={() => setMenuOpen(false)}>
-            All Modules (16)
+            All Modules ({PRODUCTS.length})
           </a>
           <a href="#contact" onClick={() => setMenuOpen(false)}>
-            Support & Contact
+            Support &amp; Contact
           </a>
         </nav>
       )}
@@ -673,8 +457,22 @@ export default function App() {
             type="button"
             className="lock"
             disabled={downloadingId === STARTER_PASS_PRODUCT.id}
-            onClick={() => downloadGuide(STARTER_PASS_PRODUCT.id)}
-            style={{ background: '#16a34a', color: '#fff', fontSize: 15 }}
+            onClick={() =>
+              downloadVerifiedGuide(
+                STARTER_PASS_PRODUCT.id,
+                receipts[STARTER_PASS_PRODUCT.id]?.paymentId || '',
+                setDownloadingId,
+                setMsg
+              )
+            }
+            style={{
+              background: '#16a34a',
+              color: '#fff',
+              fontSize: 15,
+              position: 'relative',
+              zIndex: 10,
+              pointerEvents: 'auto',
+            }}
           >
             {downloadingId === STARTER_PASS_PRODUCT.id
               ? 'VERIFYING DOWNLOAD...'
@@ -684,11 +482,11 @@ export default function App() {
           <button
             type="button"
             className="lock"
-            disabled={busy === STARTER_PASS_PRODUCT.id}
-            onClick={() => buy(STARTER_PASS_PRODUCT)}
-            style={{ fontSize: 15 }}
+            disabled={busyId === STARTER_PASS_PRODUCT.id}
+            onClick={() => triggerBuy(STARTER_PASS_PRODUCT)}
+            style={{ fontSize: 15, position: 'relative', zIndex: 10, pointerEvents: 'auto' }}
           >
-            {busy === STARTER_PASS_PRODUCT.id
+            {busyId === STARTER_PASS_PRODUCT.id
               ? 'OPENING PI WALLET...'
               : 'Get the AI Starter & Global Travel Pass for 1 Pi'}
           </button>
@@ -780,7 +578,15 @@ export default function App() {
                 type="button"
                 className="lock"
                 disabled={downloadingId === academyBundle.id}
-                onClick={() => downloadGuide(academyBundle.id)}
+                onClick={() =>
+                  downloadVerifiedGuide(
+                    academyBundle.id,
+                    receipts[academyBundle.id]?.paymentId || '',
+                    setDownloadingId,
+                    setMsg
+                  )
+                }
+                style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
               >
                 {downloadingId === academyBundle.id ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
               </button>
@@ -789,20 +595,21 @@ export default function App() {
             <button
               type="button"
               className="lock"
-              disabled={busy === academyBundle.id}
-              onClick={() => buy(academyBundle)}
+              disabled={busyId === academyBundle.id}
+              onClick={() => triggerBuy(academyBundle)}
+              style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
             >
-              {busy === academyBundle.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 2 Pi'}
+              {busyId === academyBundle.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 2 Pi'}
             </button>
           )}
         </div>
       </section>
 
-      {/* Full 16 Products List */}
+      {/* Full Products List */}
       <section id="modules" style={{ position: 'relative', zIndex: 1, pointerEvents: 'auto' }}>
         {PRODUCTS.map((p) => {
           const isUnlocked = Boolean(receipts[p.id]?.paymentId);
-          const isBusy = busy === p.id;
+          const isBusy = busyId === p.id;
           return (
             <div key={p.id} className="card">
               <div style={{ position: 'relative' }}>
@@ -836,7 +643,15 @@ export default function App() {
                     type="button"
                     className="lock"
                     disabled={downloadingId === p.id}
-                    onClick={() => downloadGuide(p.id)}
+                    onClick={() =>
+                      downloadVerifiedGuide(
+                        p.id,
+                        receipts[p.id]?.paymentId || '',
+                        setDownloadingId,
+                        setMsg
+                      )
+                    }
+                    style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
                   >
                     {downloadingId === p.id ? 'VERIFYING DOWNLOAD...' : 'Download Verified PDF'}
                   </button>
@@ -846,7 +661,8 @@ export default function App() {
                   type="button"
                   className="lock"
                   disabled={isBusy}
-                  onClick={() => buy(p)}
+                  onClick={() => triggerBuy(p)}
+                  style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
                 >
                   {isBusy ? 'OPENING PI WALLET...' : `🔒 LOCK - ${p.piPrice} Pi`}
                 </button>
@@ -867,10 +683,11 @@ export default function App() {
           <button
             type="button"
             className="lock"
-            disabled={busy === ADMIN_TEST_PRODUCT.id}
-            onClick={() => buy(ADMIN_TEST_PRODUCT)}
+            disabled={busyId === ADMIN_TEST_PRODUCT.id}
+            onClick={() => triggerBuy(ADMIN_TEST_PRODUCT)}
+            style={{ pointerEvents: 'auto', position: 'relative', zIndex: 10 }}
           >
-            {busy === ADMIN_TEST_PRODUCT.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 0.01 Pi'}
+            {busyId === ADMIN_TEST_PRODUCT.id ? 'OPENING PI WALLET...' : '🔒 LOCK - 0.01 Pi'}
           </button>
         </div>
       )}

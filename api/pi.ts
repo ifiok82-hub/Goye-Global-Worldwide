@@ -21,6 +21,10 @@ const SERVER_CATALOG: Record<string, number> = {
   'generative-ai-business-module-2': 1,
   'usa-canada-study-sop-samples': 1.5,
   'pi-network-crash-course': 1.5,
+  'web3-cyber-safety': 1,
+  'crypto-defi-pi-economy': 1,
+  'digital-marketing-remote-work': 1,
+  'capstone-showcase-certificate': 1,
   'ai-starter-tripwire': 1,
   'pi-testnet-test': 0.01,
 };
